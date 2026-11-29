@@ -1,0 +1,6 @@
+module qs.theme
+singleton Theme 1.0 Theme.qml
+singleton UiPalette 1.0 UiPalette.qml
+singleton UiMetrics 1.0 UiMetrics.qml
+singleton SettingsPalette 1.0 SettingsPalette.qml
+UiTokens 1.0 UiTokens.qml
