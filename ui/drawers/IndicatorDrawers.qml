@@ -3,7 +3,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import qs.liquid
 import qs.services
-import qs.theme
 import "../../services/AudioLogic.js" as AudioLogic
 import "IndicatorDrawerLogic.js" as IndicatorDrawerLogic
 
@@ -126,9 +125,8 @@ LiquidDrawerGroup {
     wantsKeyboardFocus: true
     edge: LiquidDrawer.Edge.Top
     alignment: Qt.AlignRight
-    offset: 0
-    topContactY: Theme.barSolid ? Theme.barHeight : 0
-    inset: topContactY
+    // The width of one indicator.
+    emergeWidth: 40
 
     Shortcut {
         sequence: "Escape"

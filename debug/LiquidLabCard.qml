@@ -9,13 +9,7 @@ LiquidShape {
 
     width: 220
     height: 140
-    radius: Theme.surfaceRadius
     acceptsInput: true
-    deformScale: Theme.liquidDeformScale
-    maxStretch: Theme.liquidMaxStretch
-    stiffness: Theme.liquidStiffness
-    damping: Theme.liquidDamping
-    deformContent: false
 
     Rectangle {
         anchors {
@@ -70,19 +64,6 @@ LiquidShape {
             font.family: Theme.fontFamily
             font.pixelSize: 10
         }
-    }
-
-    Text {
-        anchors {
-            right: parent.right
-            bottom: parent.bottom
-            margins: 22
-        }
-        text: "Δ " + Math.round((Math.abs(root.m00 - 1) + Math.abs(root.m11 - 1)) * 1000) / 1000
-        color: Theme.foreground
-        opacity: 0.38
-        font.family: Theme.fontFamily
-        font.pixelSize: 10
     }
 
     MouseArea {

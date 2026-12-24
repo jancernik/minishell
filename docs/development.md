@@ -115,7 +115,7 @@ In a debug build, **UI gallery** in the debug panel opens a per-monitor liquid d
 
 ## Editing shaders
 
-Qt loads baked `.frag.qsb` files, not the GLSL sources. After editing a shader in `shaders/`, run `shaders/build.sh` and keep the baked result alongside it. Qt caches a compiled shader against its URL for the life of the process, so a baked change needs a full restart of the shell; a QML reload keeps serving the old one.
+Qt loads baked `.frag.qsb` files, not the GLSL sources. The `.glsl` files hold code the `.frag` files include. After editing a shader in `shaders/`, run `shaders/build.sh` and keep the baked result alongside it. Qt caches a compiled shader against its URL for the life of the process, so a baked change needs a full restart of the shell; a QML reload keeps serving the old one.
 
 ## Debug tools
 

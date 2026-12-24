@@ -1,8 +1,8 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import qs.services
 import qs.theme
+import qs.ui.components
 
 // Percentage label placed after a bar icon. It sits a step below the clock
 // so it never competes with it. Tabular digits keep the width steady while
@@ -17,11 +17,9 @@ Item {
     implicitHeight: digits.implicitHeight
 
     Behavior on color {
-        enabled: !Config.applyingValues
+        enabled: UiMetrics.animate
 
-        ColorAnimation {
-            duration: 120
-        }
+        UiColorMotion {}
     }
 
     Text {

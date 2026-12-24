@@ -103,8 +103,6 @@ LiquidDrawerGroup {
     edge: LiquidDrawer.Edge.Top
     alignment: Qt.AlignLeft
     offset: anchorX
-    topContactY: Theme.barSolid ? Theme.barHeight : 0
-    inset: topContactY
 
     LiquidDrawerPane {
         paneId: "overview"

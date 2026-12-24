@@ -56,9 +56,9 @@ Each `Variants` delegate is created for one screen, and its surfaces keep that s
 
 Every shell surface is drawn into one signed distance field per monitor instead of as separate rectangles. Each surface is a rounded rectangle; neighbours are combined with a circular smooth union, so they fuse into a single body when they come within the fusion radius and separate cleanly when they move apart.
 
-The smooth union is the circular one, not a polynomial. For two surfaces meeting at a right angle its zero set solves `(k - a)^2 + (k - b)^2 = k^2`, a circle of radius `k` centred `k` from each surface and tangent to both. So the join radius **is** the fillet radius in pixels, directly comparable with any drawn corner radius.
+The smooth union is the circular one, not a polynomial. For two surfaces meeting at a right angle its zero set solves `(k - a)^2 + (k - b)^2 = k^2`, a circle of radius `k` centred `k` from each surface and tangent to both. So the join radius **is** the fillet radius in pixels, directly comparable with any drawn corner radius. A polynomial smooth minimum has no such radius to match, which is why this one is worth the extra `length()`.
 
-Three radii control the rendered curves independently:
+Three settings give the resting curves:
 
 | setting | what it shapes |
 | --- | --- |
@@ -66,47 +66,28 @@ Three radii control the rendered curves independently:
 | `liquid.surfaceRadius` | a surface's own free corners, the ones that touch nothing |
 | `liquid.morphRadius` | every contact: surface to surface, surface to bar, surface to screen edge |
 
-The drawer's default `cornerBleed` follows the surface radius so rounded corners can extend past a touched edge. Its default `parkDistance` follows the morph radius so the closed frame stays beyond a join's reach. Both can be overridden per drawer.
+Rounding a corner and joining it to something are competing treatments, so the corners on an attached or held side are square and only the free ones are round.
 
-**Every contact requests one radius.** Meeting another surface, meeting the bar and
-meeting a screen edge use `liquid.morphRadius`. Screen-edge joins have a thickness
-backstop described below. The bar is treated as a side of the screen, so approaching
-it and approaching an edge use the same field geometry.
+The outline lives in `shaders/outline.glsl`, which `liquid.frag` paints and `bar-mask.frag` cuts out of the bar. `ShaderEffect` cannot bind array uniforms, so each of the eight shapes has three named `vec4` uniforms: its box, its corner radii and its joins. The joins hold the radius to other shapes, the radius to the screen edges beside it, its pull on the bar's edge, and what it is attached to.
 
-Where the **bar** runs into the left and right screen edges, the curve is drawn as
-geometry rather than as a join in the field, at the display's corner radius, so it matches
-the corner directly above it. It sits under the field, so the bar's own fill covers the
-join between them, and it takes no part in morphing. The bar therefore sets
-`joinsScreenEdges: false` and the field leaves those corners alone rather than shaping them
-a second time.
+A panel is joined to the bar, or to the edge it hangs from, before the pair is joined to the edges beside it. That order is load bearing: joining each of them separately and taking the nearest leaves a crease where the three meet in a corner. The bar is measured at every pixel, because the joins of its panels reach further than its own and would otherwise be cut off below it.
 
-This is deliberate, and it is the only way both requirements hold at once. Every contact
-sharing one radius and edge contacts matching the display's corners are incompatible
-whenever the two settings differ: capping edge contacts at the corner radius makes touching
-a side differ from touching the bar. Taking the bar's edge corners out of the field
-entirely removes the conflict, at the price of those corners not morphing.
+### Panel motion
 
-A screen-edge join reaches its radius past the surface it curves out of, so it cannot be
-deeper than that surface is thick without flaring down the edge. Its effective radius is
-clamped to the surface's smaller dimension. Surface-to-surface fusion uses the configured
-radius without that edge-specific backstop.
+`liquid/PanelMotion.js` holds how every panel moves, and nothing else does. It works in distances from the attached edge (`start` and `end` along it, `travel` away from it), so the same code serves all four edges, and it is plain JavaScript, so `tests/tst_panelmotion.qml` can run it frame by frame.
 
-Rounding a corner and joining it to something are competing treatments. Structurally buried
-corners are therefore declared square: the full-width bar squares all four, and a drawer
-squares the two on its attached edge. A drawer inset from that edge regains its free corner
-radii continuously as its frame moves away. With a solid bar, any drawer touching the bar's
-bottom edge also squares its top corners at contact. Other free corners keep their radii
-while approaching or crossing a screen edge; the field union and display clip take over.
+- `aim` sends the panel to its open size or back to its trigger on springs, keeping any speed it has. `resize` takes an open panel to another size on the controls' layout curve, in step with content that changes with it.
+- `outline` derives every radius from the visible depth. Opening, closing and reversing therefore pass through the same shapes, and no rule takes over from another on the way.
+- The sides lead and the depth follows. A join adds depth to a panel shallower than its radius, so the panel's own edge is set back by that much and exactly `depth` shows.
+- The content level follows the width, not a clock. The pull on the bar's edge follows the panel's speed on a slower spring.
 
-A polynomial smooth minimum would not have this property. Its join is not a circular arc and has no radius to match against, which is why this one is worth the extra `length()`.
-
-A moving surface stretches along its direction of travel and compresses across it at constant area, then settles on a damped spring. The deformation is a symmetric 2x2 matrix carried into the shader as its inverse and exposed to QML as `deformMatrix`, so ordinary content can ride the same distortion. Content and input regions stay separate from the field; the shader only paints the background.
+`LiquidContainer` steps one state object per panel from a `FrameAnimation` and writes each property once per frame. The state is changed in place, because objects created every frame slow the frames after them. `shell.qml` also sets `QV4_GC_TIMELIMIT=0`: Qt's incremental collector falls behind during steady animation, and an open and close cost up to twice as much after some twenty repeats.
 
 ### Presentation foundation
 
-`LiquidContainer` adds lifecycle, stable content sizing, clipped overflow, motion, and input policy to a `LiquidShape`. `LiquidDrawer` specializes it for screen-edge placement and bleeds its frame through every display edge it touches.
+`LiquidContainer` adds lifecycle, stable content sizing, motion, and input policy to a `LiquidShape`. `LiquidDrawer` places it on a screen edge or the bar and bleeds its frame through every display edge it touches.
 
-A drawer is a persistent feature surface. It slides a final-size content viewport in from one display edge and stays open until the user closes it. Independent drawers can stay open together.
+A drawer is a persistent feature surface. It grows out of its edge over content that is already at its final place, and stays open until the user closes it. Independent drawers can stay open together.
 
 A drawer is one declaration inside the per-monitor `ChromeWindow`:
 
@@ -115,8 +96,6 @@ LiquidDrawer {
     presentationId: "notifications"
     edge: LiquidDrawer.Edge.Right
     alignment: Qt.AlignTop
-    topContactY: Theme.barSolid ? Theme.barHeight : 0
-    offset: Theme.barSolid ? Theme.barHeight : 0
     open: NotificationsState.open
     contentWidth: 320
     contentHeight: 480
@@ -127,9 +106,11 @@ LiquidDrawer {
 }
 ```
 
-`topContactY` identifies a top contact line for corner shaping and defaults to the screen top (`0`); placement stays controlled by `inset` and `offset`. For a top drawer in this shell, set `inset` and `topContactY` to `Theme.barSolid ? Theme.barHeight : 0`. For start-aligned side drawers, use the same value for `offset` and `topContactY`. With a transparent bar background, a top drawer reaches the screen edge and covers bar controls beneath its footprint; the controls and reserved bar height are unchanged. With a solid bar, drawers attach below it and the bar stays above every shape, so its controls stay visible and clickable while a drawer's frame passes behind them.
+The surface's `contactY` is the lower edge of its bar. A top drawer hangs from it, a side drawer aligned to the top starts below it, and both join the bar without setting anything. With a transparent bar background it is `0`: a top drawer then hangs from the screen edge and covers the bar controls beneath it, while the reserved bar height stays the same. A solid bar stays above every shape, so its controls stay visible and clickable.
 
-`open` is requested state. `phase` reports `Closed`, `Preparing`, `Opening`, `Open`, `Switching`, or `Closing`; `presented`, `transitioning`, and `interactive` expose the corresponding visual state. Content takes pointer input only while `acceptsContentInput` holds: once open, including while an open frame resizes. A drawer group also waits for a slide between panes to end. Until then an invisible shield swallows the input, so controls keep their enabled look while the frame moves. `show()`, `hide()`, and `toggle()` provide an imperative API when `open` is not bound to external state. For a bound `open`, update that state instead; assigning through the methods replaces the binding. `visible` is owned by the container so an ordinary closing shape remains mounted until its animation finishes.
+`emergeFrom` is the position along the edge the panel comes from, such as the icon that opened it, and `emergeWidth` how wide it is there. Without `emergeFrom` it comes from its middle, or from the side it is held by. A side that touches a screen edge or the bar never moves.
+
+`open` is requested state. `phase` reports `Closed`, `Preparing`, `Opening`, `Open`, `Switching`, or `Closing`; `presented`, `transitioning`, and `interactive` expose the corresponding visual state. Content takes pointer input only while `acceptsContentInput` holds: from the moment it is readable, since it is at its final place from the start, and while an open frame resizes. A drawer group also waits for a slide between panes to end. Until then an invisible shield swallows the input, so controls keep their enabled look while the frame moves. `show()`, `hide()`, and `toggle()` provide an imperative API when `open` is not bound to external state. For a bound `open`, update that state instead; assigning through the methods replaces the binding. `visible` is owned by the container so an ordinary closing shape remains mounted until its animation finishes.
 
 ### Linked drawers
 
@@ -141,8 +122,6 @@ LiquidDrawerGroup {
     presentationId: "menu"
     edge: LiquidDrawer.Edge.Top
     alignment: Qt.AlignRight
-    inset: Theme.barSolid ? Theme.barHeight : 0
-    topContactY: inset
 
     LiquidDrawerPane {
         paneId: "activity"
@@ -162,7 +141,7 @@ LiquidDrawerGroup {
 
 `showPane(id, triggerX, transition?)` selects and opens; `selectedPaneId` is also bindable for externally owned state. `activePaneId` reports the displayed view and `contentSwitching` reports its content transition. Each pane has a unique `paneId`. Positive `paneWidth` and `paneHeight` request explicit dimensions; otherwise that pane's implicit dimensions are used, with the usual fallback and monitor bounds. The selected pane can resize while open; a pane that animates its own size moves the frame with it frame by frame, and other size changes ease the frame. If no ID is selected, `show()` opens the first pane. Invalid selections do not replace the displayed pane; duplicate IDs warn and the first wins. Imperative selection assigns `selectedPaneId`, so update external state instead when it is bound.
 
-`contentTransition` defaults to `LiquidDrawerGroup.ContentTransition.Slide`; pass `Fade`, `ScrollDown`, or `ScrollUp` as the third `showPane()` argument for one selection. `Fade` crossfades without moving the content. `ScrollDown` and `ScrollUp` move the next view completely down or up through a clipped content viewport, with no opacity fade. For `Slide`, the old and new header trigger X positions, supplied to `showPane()` or bound via each pane's optional `triggerPosition`, determine direction; declaration order is the fallback. `contentSlideAxis` chooses horizontal (default) or vertical for short slides. The drawer frame stays at its configured edge/alignment and keeps morphing independently. The group has no dismissal policy; a hover-triggered menu can use `pointerInside` to keep it open. Opening from closed does not switch between panes. Setting `duration` to zero disables both motions.
+`contentTransition` defaults to `LiquidDrawerGroup.ContentTransition.Slide`, a short slide with a crossfade. `Fade` crossfades in place, and either can be passed as the third `showPane()` argument for one selection. For `Slide`, the old and new trigger X positions, supplied to `showPane()` or bound via each pane's optional `triggerPosition`, determine direction; declaration order is the fallback. Each pane carries its own motion, so any number can be on their way out, and one that is called back returns from where it is. The drawer resizes in the same time as the slide. The group has no dismissal policy; a hover-triggered menu can use `pointerInside` to keep it open. Setting `duration` to zero disables both motions.
 
 ### Modal drawers
 
@@ -195,9 +174,9 @@ The overlay hosts map while any modal drawer is requested or presented, and unma
 
 Positive `contentWidth` and `contentHeight` values are deterministic. `-1` opts an axis into implicit measurement before reveal; measurements include all direct content children and their offsets. An unusable size logs a warning and uses the container fallback. `followImplicitSize` is opt-in because stable sizes avoid accidental motion when content changes. Drawer content stays within its monitor even when an inset or offset exceeds the available space; opening waits for a nonzero scene size.
 
-The painted frame, content viewport, and content layout are separate. Content is always laid out at its resolved final size and clipped to the animated frame. A drawer can extend its frame by `cornerBleed` beyond the screen while `contentRect` remains entirely visible. This lets drawers reveal full-size content without reflow. `clipContent` defaults to true.
+Content is laid out at its resolved final size and place, and `LiquidContentMask` cuts it to the frame while the panel moves. A drawer's frame extends beyond the screen edges it touches while `contentRect` remains entirely visible.
 
-`liquid.motionDuration` is the global geometry duration. Setting it to zero disables transition motion. Each presentation's `duration` property defaults to that value and can be overridden locally.
+`liquid.motionDuration` sets the pace of the panel springs, and zero disables transition motion. Resizes and pane switches take the controls' layout duration, or less if this is shorter. Each presentation's `duration` property defaults to it and can be overridden locally.
 
 ### Input and monitors
 
@@ -211,17 +190,27 @@ Closed declarations do not consume shader or input slots. Each field supports at
 
 The field is clipped a little **past** the outline, by `fieldBleed`. The masks and the field antialias the same arc separately, and two complementary alpha ramps do not add up to full coverage: at a half covered pixel a quarter of the background still shows through, which draws a hairline along every corner. Growing the field under the opaque masks removes it. The bleed offsets the whole boundary rather than shrinking the radius, because a smaller radius converges on the same arc at its ends, where it meets the straight edges, and leaves the seam there.
 
-Surfaces also fuse with the screen edge without any visible frame. The edge takes part in the field twice and draws nothing of its own:
+Surfaces also fuse with the screen edges without any visible frame. An edge takes part in the field twice and draws nothing of its own:
 
 - the region outside the display joins the smooth union, so a surface reaching an edge grows a concave fillet into it, while that region's own body stays off screen;
 - the display outline then clips the result, so chrome never spills into a corner.
 
 Both use the same rectangle, and that is load bearing. A fillet against the edge region is an arc tangent to that region's boundary; because the clip cuts at the same place, the arc is still tangent at the last pixel kept, and the join meets the edge smoothly. Insetting or inflating either rectangle cuts the arc short of its tangent point and the join breaks into a visible kink: two pixels of inflation leaves the curve meeting the edge about 20 degrees off tangent at a fusion radius of 32.
 
-This is why no border element is needed to animate against. The bar's top corners come from the outline clip, and the geometry beneath the field curves its bottom edge into the side edges at the display's corner radius.
+This is why no border element is needed to animate against. The bar's top corners come from the outline clip, and its lower corners are its own join to the side edges at the display's corner radius.
 
 ### Parts
 
-`liquid/LiquidShape.qml` is the low-level rounded rectangle and deformation spring. `LiquidContainer.qml` owns presentation state and separates frame geometry from the stable content viewport. Opening and closing move on the spring; an open surface that resizes moves on the controls' layout curve and duration, so content sliding to make room stays inside the frame. `LiquidDrawer.qml` calculates screen-edge placement; `LiquidDrawerGroup.qml` and `LiquidDrawerPane.qml` add linked views on one drawer. `LiquidCanvas.qml` paints the field, and `LiquidSurface.qml` ties painting, input, and stacking together per monitor. `LiquidModalSurface.qml` hosts modal presentations in an isolated overlay field. A narrow shader mask hides bar controls where higher liquid shapes cover them without repainting the whole screen.
-
-The field holds at most eight active shapes. `ShaderEffect` cannot bind array uniforms, so each shape occupies three named `vec4` uniforms.
+| file in `liquid/` | role |
+| --- | --- |
+| `PanelMotion.js` | how a panel moves and what outline it has, for every edge |
+| `LiquidGeometry.js` | placement on an edge, as pure functions |
+| `LiquidShape.qml` | one painted rectangle with its joins |
+| `LiquidContainer.qml` | a panel's lifecycle, content size, motion clock and input |
+| `LiquidDrawer.qml` | placement on a screen edge or the bar |
+| `LiquidDrawerGroup.qml`, `LiquidDrawerPane.qml` | linked views in one drawer, and the slide between them |
+| `LiquidContentMask.qml` | cuts moving content to its frame |
+| `LiquidCanvas.qml` | paints the field |
+| `LiquidSurface.qml` | ties painting, input and stacking together per monitor |
+| `LiquidModalSurface.qml` | hosts modal drawers in an overlay field of their own |
+| `LiquidBarMask.qml` | hides bar controls under shapes that cover a transparent bar |

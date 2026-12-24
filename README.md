@@ -296,6 +296,7 @@ Unlike IPC requests, status files survive shell reloads and restarts: the readou
 
 ## Documentation
 
+- [docs/style-guide.md](docs/style-guide.md): the intended look, motion and interaction, and how to extend them.
 - [docs/architecture.md](docs/architecture.md): windows, rendering and the liquid presentation layer.
 - [docs/development.md](docs/development.md): checks, tests, measurement and debug tools.
 - [docs/performance.md](docs/performance.md): reference measurements.

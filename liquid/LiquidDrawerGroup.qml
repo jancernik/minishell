@@ -2,25 +2,25 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import qs.services
+import qs.theme
 
 // A single painted drawer with mutually exclusive, independently sized panes.
+// Panes with an order the user can see change with a short slide towards the
+// new pane's trigger. Fade is for panes without one.
 LiquidDrawer {
     id: root
 
     enum ContentTransition {
         Slide,
-        Fade,
-        ScrollDown,
-        ScrollUp
+        Fade
     }
 
     default property alias panes: paneHost.data
 
     property string selectedPaneId: ""
-    property int contentSlideAxis: Qt.Horizontal
     property int contentTransition: LiquidDrawerGroup.ContentTransition.Slide
     readonly property string activePaneId: root._activePane?.paneId ?? ""
-    readonly property bool contentSwitching: root._contentSwitching
+    readonly property bool contentSwitching: root._pages.some(pane => pane.moving)
     readonly property int slideDirection: root._slideDirection
     readonly property bool pointerInside: surfaceHover.hovered
 
@@ -29,40 +29,22 @@ LiquidDrawer {
         return paneHost.children.filter(isPane);
     }
     property var _activePane: null
-    property var _outgoingPane: null
-    property bool _contentSwitching: false
-    property bool _interrupting: false
     property int _pendingTransition: -1
-    property int _switchTransition: LiquidDrawerGroup.ContentTransition.Slide
-    property bool _keepClipped: false
-    readonly property bool _scrollDown: _switchTransition === LiquidDrawerGroup.ContentTransition.ScrollDown
-    readonly property bool _scrollUp: _switchTransition === LiquidDrawerGroup.ContentTransition.ScrollUp
-    readonly property bool _scrolling: _scrollDown || _scrollUp
-    readonly property int _scrollSign: _scrollUp ? -1 : 1
-    readonly property bool _clipPanes: _contentSwitching && (_scrolling || _keepClipped)
-    readonly property string _motionProperty: _scrolling || _verticalSlide ? "y" : "x"
-    readonly property int _motionEasing: _scrolling ? Easing.InOutCubic : Easing.OutCubic
-    readonly property int _switchDuration: Math.min(duration, 260)
-    readonly property int _opacityDuration: _scrolling ? 0 : _switchDuration
     property int _slideDirection: 0
-    readonly property bool _verticalSlide: contentSlideAxis === Qt.Vertical
     property real _lastTriggerX: NaN
     property real _pendingTriggerX: NaN
-    property real _slideDistance: 0
-    property real _outgoingOpacityAtSwitch: 1
     property string _duplicateSignature: ""
     property bool _ready: false
 
     placementValid: sceneWidth > 0 && sceneHeight > 0 && _activePane !== null
     // A resize keeps input. Sliding between panes holds it until the slide ends.
-    acceptsContentInput: settled && !_contentSwitching
+    acceptsContentInput: settled && !contentSwitching
     contentWidth: _activePane ? requestedWidth(_activePane) : 0
     contentHeight: _activePane ? requestedHeight(_activePane) : 0
-    clipToTarget: false
     // Emerges from, and returns into, the trigger of the pane last shown.
     emergeFrom: _lastTriggerX
     // A pane switch eases the frame, and a pane growing by itself moves it along.
-    followsContentSteps: !_contentSwitching
+    followsContentSteps: !contentSwitching
 
     function requestedWidth(pane: var): real {
         return pane.paneWidth > 0 ? pane.paneWidth : pane.implicitWidth;
@@ -98,30 +80,10 @@ LiquidDrawer {
         return root._pages.indexOf(nextPane) > root._pages.indexOf(oldPane) ? 1 : -1;
     }
 
-    function resetPane(pane: var, show: bool): void {
-        if (!pane)
-            return;
-        pane.x = 0;
-        pane.y = 0;
-        pane.opacity = 1;
-        pane.visible = show;
-    }
-
-    function stopContentAnimation(): void {
-        root._interrupting = true;
-        slideAnimation.stop();
-        fadeAnimation.stop();
-        root._interrupting = false;
-    }
-
-    function settleContent(): void {
-        root.stopContentAnimation();
-        if (root._outgoingPane && root._outgoingPane !== root._activePane)
-            root.resetPane(root._outgoingPane, false);
-        root._outgoingPane = null;
-        root._contentSwitching = false;
-        root._keepClipped = false;
-        root.resetPane(root._activePane, root.phase !== LiquidContainer.Phase.Closed);
+    // Shows the active pane alone, at rest.
+    function settleContent(shown: bool): void {
+        for (const pane of root._pages)
+            pane.rest(shown && pane === root._activePane);
     }
 
     function activateSelectedPane(): void {
@@ -143,59 +105,25 @@ LiquidDrawer {
 
         const old = root._activePane;
         const oldX = Number.isFinite(root._lastTriggerX) ? root._lastTriggerX : old?.triggerPosition ?? NaN;
-        const animate = old !== null && root.presented && root.open && root.duration > 0 && !Config.applyingValues;
-        const returning = next === root._outgoingPane;
-        const previouslyClipped = root._keepClipped || root._scrolling;
-        root.stopContentAnimation();
-        root._outgoingOpacityAtSwitch = old?.opacity ?? 1;
-        if (root._outgoingPane && !returning)
-            root.resetPane(root._outgoingPane, false);
+        const animate = old !== null && root.presented && root.duration > 0 && !Config.applyingValues;
         root._activePane = next;
-        root._outgoingPane = animate ? old : null;
-        root._contentSwitching = animate;
-        root._switchTransition = transition;
-        root._keepClipped = animate && previouslyClipped && (old.x !== 0 || old.y !== 0);
         root._lastTriggerX = nextX;
-        root._slideDirection = root._verticalSlide ? 1 : old ? root.selectionDirection(old, next, oldX, nextX) : 0;
+        root._slideDirection = old ? root.selectionDirection(old, next, oldX, nextX) : 0;
         root.resolveContentSize();
         next.width = root.resolvedContentWidth;
         next.height = root.resolvedContentHeight;
 
         if (!animate) {
-            root.resetPane(old, false);
-            root.resetPane(next, root.open);
-            root._keepClipped = false;
+            root.settleContent(root.presented);
             return;
         }
 
-        if (transition === LiquidDrawerGroup.ContentTransition.Fade) {
-            next.x = 0;
-            next.y = 0;
-            next.opacity = 0;
-        } else if (root._scrolling) {
-            root._slideDistance = Math.max(old.height, next.height);
-            next.x = 0;
-            next.y = -root._scrollSign * root._slideDistance;
-            next.opacity = 1;
-        } else {
-            const extent = root._verticalSlide ? root.resolvedContentHeight : root.resolvedContentWidth;
-            const verticalDistance = Math.min(extent / 2, 24, Math.max(12, 0.25 * extent));
-            const horizontalDistance = Math.min(extent / 2, 48, Math.max(24, 0.14 * extent));
-            root._slideDistance = root._verticalSlide ? verticalDistance : horizontalDistance;
-            if (!returning) {
-                if (root._verticalSlide)
-                    next.y = root._slideDirection * root._slideDistance;
-                else
-                    next.x = root._slideDirection * root._slideDistance;
-                next.opacity = 0;
-            }
-        }
-        next.visible = true;
-        old.visible = true;
-        if (transition === LiquidDrawerGroup.ContentTransition.Fade)
-            fadeAnimation.start();
-        else
-            slideAnimation.start();
+        const width = root.resolvedContentWidth;
+        const slides = transition === LiquidDrawerGroup.ContentTransition.Slide;
+        const distance = slides ? root._slideDirection * Math.min(width / 2, 48, Math.max(24, 0.14 * width)) : 0;
+        const time = Math.min(root.duration, UiMetrics.layoutDuration);
+        old.slide(0, -distance, 0, time);
+        next.slide(distance, 0, 1, time);
     }
 
     function warnDuplicatePanes(): void {
@@ -227,41 +155,23 @@ LiquidDrawer {
             root._activePane.height = root.resolvedContentHeight;
     }
     onPhaseChanged: {
-        if (root.phase === LiquidContainer.Phase.Closed) {
-            root.settleContent();
-            root.resetPane(root._activePane, false);
-        } else if (root._activePane) {
-            root._activePane.visible = true;
-        }
-    }
-    onEffectiveOpenChanged: {
-        if (!root.effectiveOpen)
-            root.settleContent();
+        if (root.phase === LiquidContainer.Phase.Closed)
+            root.settleContent(false);
+        else if (root.phase === LiquidContainer.Phase.Preparing)
+            root.settleContent(true);
     }
     onDurationChanged: {
-        if (root.duration <= 0 && root._contentSwitching)
-            root.settleContent();
-    }
-    onContentSlideAxisChanged: {
-        if (root._contentSwitching)
-            root.settleContent();
+        if (root.duration <= 0)
+            root.settleContent(root.presented);
     }
     on_PagesChanged: {
         if (!root._ready)
             return;
         root.warnDuplicatePanes();
         if (!root._activePane || root._pages.indexOf(root._activePane) < 0) {
-            const removed = root._activePane;
-            root.stopContentAnimation();
-            const outgoing = root._outgoingPane;
-            if (outgoing && outgoing !== removed && paneHost.children.indexOf(outgoing) >= 0)
-                root.resetPane(root._outgoingPane, false);
-            root._outgoingPane = null;
-            root._contentSwitching = false;
-            root._keepClipped = false;
-            if (removed && paneHost.children.indexOf(removed) >= 0)
-                root.resetPane(removed, false);
+            root._activePane?.rest(false);
             root._activePane = null;
+            root.settleContent(false);
             root.activateSelectedPane();
         }
     }
@@ -280,70 +190,7 @@ LiquidDrawer {
         id: paneHost
         objectName: "pane-host"
 
-        width: Math.max(root.resolvedContentWidth, root._outgoingPane?.width ?? 0)
+        width: root.resolvedContentWidth
         height: root.resolvedContentHeight
-        clip: root._clipPanes
-    }
-
-    ParallelAnimation {
-        id: slideAnimation
-
-        onFinished: {
-            if (!root._interrupting)
-                root.settleContent();
-        }
-
-        NumberAnimation {
-            target: root._outgoingPane
-            property: root._motionProperty
-            to: root._scrolling ? root._scrollSign * root._slideDistance : -root._slideDirection * root._slideDistance
-            duration: root._switchDuration
-            easing.type: root._motionEasing
-        }
-        NumberAnimation {
-            target: root._outgoingPane
-            property: "opacity"
-            to: root._scrolling ? root._outgoingOpacityAtSwitch : 0
-            duration: root._opacityDuration
-            easing.type: Easing.OutCubic
-        }
-        NumberAnimation {
-            target: root._activePane
-            property: root._motionProperty
-            to: 0
-            duration: root._switchDuration
-            easing.type: root._motionEasing
-        }
-        NumberAnimation {
-            target: root._activePane
-            property: "opacity"
-            to: 1
-            duration: root._opacityDuration
-            easing.type: Easing.OutCubic
-        }
-    }
-
-    ParallelAnimation {
-        id: fadeAnimation
-
-        onFinished: {
-            if (!root._interrupting)
-                root.settleContent();
-        }
-
-        NumberAnimation {
-            target: root._outgoingPane
-            property: "opacity"
-            to: 0
-            duration: root._switchDuration
-            easing.type: Easing.OutCubic
-        }
-        NumberAnimation {
-            target: root._activePane
-            property: "opacity"
-            to: 1
-            duration: root._switchDuration
-            easing.type: Easing.OutCubic
-        }
     }
 }

@@ -33,7 +33,6 @@ TestCase {
         id: osdComponent
         UI.OsdDrawer {
             duration: 0
-            deformScale: 0
         }
     }
 
@@ -388,7 +387,6 @@ TestCase {
         verify(osd.contentSwitching);
         compare(first.request.key, "volume");
         compare(osd._activePane.request.label, "Brightness");
-        compare(osd._switchTransition, Liquid.LiquidDrawerGroup.ContentTransition.Fade);
         compare(osd._activePane.x, 0);
         compare(osd._activePane.y, 0);
         compare(first.x, 0);
@@ -443,7 +441,6 @@ TestCase {
 
         verify(osd.showMessage(message(input, "USB microphone", undefined, input)));
         const incoming = osd._activePane;
-        compare(osd._switchTransition, Liquid.LiquidDrawerGroup.ContentTransition.Fade);
         verify(incoming !== pane);
         compare(findChild(incoming, "osd-message-icon").name, "mic");
         compare(incoming.Accessible.name, "Input: USB microphone");
@@ -458,7 +455,6 @@ TestCase {
         compare(findChild(incoming, "osd-message-icon").y, 18);
         wait(32);
         verify(osd.showLevel(level("volume", 54)));
-        compare(osd._switchTransition, Liquid.LiquidDrawerGroup.ContentTransition.Fade);
         compare(osd._activePane.y, 0);
         verify(inputText.clip);
         tryCompare(osd, "contentSwitching", false, 600);
@@ -476,14 +472,12 @@ TestCase {
         verify(osd.showMessage(message("audio-output", "Shared name", undefined, "other-output")));
         verify(osd._activePane !== original);
         verify(osd.contentSwitching);
-        compare(osd._switchTransition, Liquid.LiquidDrawerGroup.ContentTransition.Fade);
         tryCompare(osd, "contentSwitching", false, 600);
 
         const second = osd._activePane;
         verify(osd.showMessage(message("other-key", "Shared name", undefined, "other-output")));
         verify(osd._activePane !== second);
         verify(osd.contentSwitching);
-        compare(osd._switchTransition, Liquid.LiquidDrawerGroup.ContentTransition.Fade);
     }
 
     function test_reverseScrollPreferenceAndPerMessageOverride() {
@@ -522,7 +516,6 @@ TestCase {
         tryCompare(text, "scrolling", false, 600);
 
         verify(osd.showMessage(message("audio-input", "Microphone", undefined, "audio-input", "bottom-to-top")));
-        compare(osd._switchTransition, Liquid.LiquidDrawerGroup.ContentTransition.Fade);
         compare(osd._activePane.y, 0);
         tryCompare(osd, "contentSwitching", false, 600);
     }
@@ -592,18 +585,14 @@ TestCase {
         const osd = createTemporaryObject(osdComponent, scene, {
             duration: 180
         });
-        const Transition = Liquid.LiquidDrawerGroup.ContentTransition;
         osd.showMessage(message("output", "Output: First", undefined, "audio-output"));
         verify(osd.showMessage(message("output", "Output: Second", undefined, "audio-output")));
-        compare(osd._switchTransition, Transition.Fade);
         tryCompare(osd, "phase", Liquid.LiquidContainer.Phase.Open, 600);
         tryCompare(osd, "contentSwitching", false, 600);
         verify(osd.showMessage(message("output", "Output: Third")));
-        compare(osd._switchTransition, Transition.Fade);
         tryCompare(osd, "contentSwitching", false, 600);
         osd.hide();
         verify(osd.showMessage(message("output", "Output: Fourth", undefined, "audio-output")));
-        compare(osd._switchTransition, Transition.Fade);
         tryCompare(osd, "phase", Liquid.LiquidContainer.Phase.Open, 600);
     }
 
@@ -691,7 +680,6 @@ TestCase {
         changed.iconName = "mic";
         verify(moving.showMessage(changed));
         verify(moving._activePane !== previous);
-        compare(moving._switchTransition, Liquid.LiquidDrawerGroup.ContentTransition.Fade);
         compare(findChild(moving._activePane, "osd-message-icon").name, "mic");
         compare(previous.request.text, "Speakers");
         tryCompare(moving, "contentSwitching", false, 600);
@@ -713,7 +701,6 @@ TestCase {
         compare(second.request.text, "Output: Second");
         compare(osd._activePane.request.text, "Output: Third");
         verify(osd._activePane !== first && osd._activePane !== second);
-        compare(osd._pages.filter(pane => pane.visible).length, 2);
         const latest = osd._activePane;
         osd.showMessage(message("output", "Output: Third"));
         verify(osd._activePane === latest);
@@ -735,7 +722,6 @@ TestCase {
         osd.showMessage(message("input", "Input: USB microphone"));
         compare(osd._activePane.request.text, "Input: USB microphone");
         centered(osd, scene.width);
-        compare(osd._pages.filter(pane => pane.visible).length, 2);
         compare(LiquidSlots.select([osd], 8, 8).painted.length, 1);
         compare(LiquidSlots.select([osd], 8, 8).input.length, 0);
         tryCompare(osd, "phase", Liquid.LiquidContainer.Phase.Open, 600);

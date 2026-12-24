@@ -5,7 +5,6 @@ import Quickshell.Wayland
 import qs.liquid
 import qs.services
 import qs.theme
-import qs.ui
 import qs.ui.bar
 import qs.ui.drawers
 import "../liquid/LiquidBarGeometry.js" as LiquidBarGeometry
@@ -147,6 +146,7 @@ LiquidSurface {
         }
     }
 
+    contactY: Theme.barSolid && !root.barHeldDown ? Theme.barHeight : 0
     fullScreenInput: indicatorDrawers.capturesOutside || notificationDrawer.capturesOutside
     maxShapes: 8 - (LiquidRegistry.modalActiveFor(root.monitorName) ? 1 : 0) - (osdPresented ? 1 : 0)
     maxInputRegions: maxShapes
@@ -186,27 +186,6 @@ LiquidSurface {
         onTriggered: bar.layer.enabled = root.barOccluders.length > 0
     }
 
-    component BarEdgeCorner: ScreenCornerMask {
-        z: -1
-        y: Theme.barHeight + root.barSlideOffset
-        overlap: 2
-        width: ScreenShape.radius
-        height: ScreenShape.radius
-        visible: Theme.barSolid && ScreenShape.radius > 0 && root.barShown && !root.barHeldDown
-        radius: ScreenShape.radius
-        color: Theme.liquidColor
-    }
-
-    BarEdgeCorner {
-        x: 0
-        corner: ScreenCornerMask.TopLeft
-    }
-
-    BarEdgeCorner {
-        x: root.width - width
-        corner: ScreenCornerMask.TopRight
-    }
-
     LiquidShape {
         id: bar
 
@@ -222,26 +201,19 @@ LiquidSurface {
         height: Theme.barHeight
         radius: 0
         filled: Theme.barSolid
-        joinsScreenEdges: false
         acceptsInput: true
-        deformScale: 0
+        attachment: LiquidShape.Attachment.IsBar
+        // Painted past the screen, so only its lower edge can be seen moving.
+        shapeRect: Qt.rect(-64, y - 64, width + 128, height + 64)
+        inputRect: Qt.rect(x, y, width, height)
+        // The bar meets the side edges at the display's own corner radius.
+        edgeJoinRadius: ScreenShape.radius
         layer.enabled: false
         layer.effect: LiquidBarMask {
             shapes: root.barOccluders
             sceneSize: Qt.vector2d(root.width, root.height)
-            smoothing: Theme.morphRadius
             screenRadii: Qt.vector4d(ScreenShape.radius, ScreenShape.radius, ScreenShape.radius, ScreenShape.radius)
             screenBleed: ScreenShape.fieldBleed
-        }
-
-        // The field paints the bar under every item, so drawer content passing
-        // behind a solid bar would show through. This matching fill hides it.
-        Rectangle {
-            anchors.fill: parent
-            visible: Theme.barSolid
-            color: Theme.liquidColor
-            topLeftRadius: ScreenShape.radius
-            topRightRadius: ScreenShape.radius
         }
 
         HoverHandler {
@@ -300,7 +272,6 @@ LiquidSurface {
         id: notificationDrawer
         monitorName: root.monitorName
         triggerHovered: barHover.hovered
-        barAttached: Theme.barSolid && !root.barHeldDown
         onCenterOpenChanged: {
             if (centerOpen)
                 indicatorDrawers.hide();

@@ -57,30 +57,14 @@ Singleton {
     readonly property int liquidBackdropBlurRadius: Config.intValue("liquid.backdropBlurRadius", 32)
     readonly property bool liquidBackdropCustomDuration: Config.boolValue("liquid.backdropCustomDuration", false)
     readonly property int liquidBackdropDuration: Config.intValue("liquid.backdropDuration", 450)
-    readonly property int liquidMotionDuration: Config.intValue("liquid.motionDuration", 450)
+    readonly property int liquidMotionDuration: Config.intValue("liquid.motionDuration", 385)
     readonly property string osdScrollDirection: Config.stringValue("osd.scrollDirection", "bottom-to-top")
     // Used by the display outline, the corner masks and the bar's side-edge corners.
     readonly property int cornerRadius: Config.intValue("corners.radius", 15)
 
-    // Radius of free surface corners, and the drawer's default corner bleed.
+    // Radius of free surface corners.
     readonly property int surfaceRadius: Config.intValue("liquid.surfaceRadius", 24)
 
-    // Requested contact radius, and the drawer's default parking clearance.
+    // Radius of the joins between surfaces, and to the bar and screen edges.
     readonly property int morphRadius: Config.intValue("liquid.morphRadius", 32)
-
-    readonly property real liquidDeformScale: Config.realValue("liquid.deform", 0.03) / 700
-    readonly property real liquidMaxStretch: Config.realValue("liquid.deform", 0.03)
-    readonly property int liquidStiffness: Config.intValue("liquid.stiffness", 150)
-    readonly property int liquidDamping: Config.intValue("liquid.damping", 30)
-    readonly property real liquidBulge: Config.realValue("liquid.bulge", 14)
-    readonly property real liquidNeck: Config.realValue("liquid.neck", 0.8)
-    readonly property real liquidContentTravel: Config.realValue("liquid.contentTravel", 0.6)
-    readonly property real liquidEmergeWidth: Config.realValue("liquid.emergeWidth", 0.6)
-    readonly property real liquidTriggerEmergeWidth: Config.realValue("liquid.triggerEmergeWidth", 0.25)
-    readonly property real liquidCornerEmerge: Config.realValue("liquid.cornerEmerge", 0.5)
-    readonly property bool liquidDeformContent: Config.boolValue("liquid.deformContent", false)
-    readonly property bool liquidSpring: Config.boolValue("liquid.spring", true)
-    readonly property real liquidBounce: Config.realValue("liquid.bounce", 0.2)
-    readonly property bool liquidContentFade: Config.boolValue("liquid.contentFade", true)
-    readonly property real liquidContentScale: Config.realValue("liquid.contentScale", 0.05)
 }

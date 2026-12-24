@@ -36,6 +36,10 @@ PanelWindow { // qmllint disable uncreatable-type
     // surfaces of its own.
     readonly property string monitorName: root.modelData?.name ?? ""
 
+    // The lower edge of a bar painted in this field, which top drawers hang
+    // from. 0 is the screen edge.
+    property real contactY: 0
+
     property int stackSequence: 0
     property string _capacityWarningSignature: ""
     property string _inputWarningSignature: ""
@@ -122,7 +126,7 @@ PanelWindow { // qmllint disable uncreatable-type
         if (root.fullScreenInput || index >= root.inputShapes.length)
             return Qt.rect(0, 0, 0, 0);
 
-        const shape = root.inputShapes[index].shapeRect;
+        const shape = root.inputShapes[index].inputRect;
         const left = Math.max(0, Math.min(root.width, shape.x));
         const top = Math.max(0, Math.min(root.height, shape.y));
         const right = Math.max(left, Math.min(root.width, shape.x + shape.width));
@@ -199,7 +203,6 @@ PanelWindow { // qmllint disable uncreatable-type
         shapes: root.fieldShapes
         visible: root.fieldShapes.length > 0
         color: Theme.liquidColor
-        smoothing: Theme.morphRadius
         screenRadii: Qt.vector4d(ScreenShape.radius, ScreenShape.radius, ScreenShape.radius, ScreenShape.radius)
         screenBleed: ScreenShape.fieldBleed
     }

@@ -51,8 +51,11 @@ Liquid.LiquidDrawerGroup {
         return Number.isFinite(value) ? Math.round(Math.max(500, Math.min(10000, value))) : fallback;
     }
 
+    // A pane to reuse: a hidden one, or else the one that has faded the most.
     function idleSlot(slots: var): var {
-        return slots.find(pane => pane !== root._activePane && pane !== root._outgoingPane) ?? null;
+        const level = pane => pane.visible ? pane.opacity : -1;
+        const free = slots.filter(pane => pane !== root._activePane);
+        return free.reduce((best, pane) => level(pane) < level(best) ? pane : best);
     }
 
     function startHeldTimer(): void {
@@ -366,7 +369,7 @@ Liquid.LiquidDrawerGroup {
             objectName: "osd-message-switcher"
             x: pane.hasIcon ? 42 : 16
             targetWidth: Math.max(0, pane.width - (pane.hasIcon ? 60 : 32))
-            duration: Config.applyingValues ? 0 : Math.min(root.duration, 260)
+            duration: Config.applyingValues ? 0 : Math.min(root.duration, UiMetrics.layoutDuration)
         }
     }
 

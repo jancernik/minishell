@@ -93,57 +93,45 @@ TestCase {
         compareRect(LiquidGeometry.drawerFrame(near, 24, 800, 600), Qt.rect(-23.5, -23.5, 847, 647));
         const apart = Qt.rect(1, 1, 798, 598);
         compareRect(LiquidGeometry.drawerFrame(apart, 24, 800, 600), apart);
-        const top = Qt.rect(836, 0.5, 300, 200);
-        compareRect(LiquidGeometry.drawerBud(1, top, 0.5, 800, 600), Qt.rect(836, 0.5, 300, 100));
-        compareRect(LiquidGeometry.drawerCorner(1, top, 0.5, 800, 600), Qt.rect(836, -99.5, 300, 200));
-        const bottom = Qt.rect(836, 399.5, 300, 200);
-        compareRect(LiquidGeometry.drawerBud(1, bottom, 0.5, 800, 600), Qt.rect(836, 499.5, 300, 100));
-        compareRect(LiquidGeometry.drawerCorner(1, bottom, 0.5, 800, 600), Qt.rect(836, 499.5, 300, 200));
-        const right = Qt.rect(499.5, 636, 300, 200);
-        compareRect(LiquidGeometry.drawerBud(2, right, 0.5, 800, 600), Qt.rect(649.5, 636, 150, 200));
-        compareRect(LiquidGeometry.drawerCorner(2, right, 0.5, 800, 600), Qt.rect(649.5, 636, 300, 200));
-        const left = Qt.rect(0.5, 636, 300, 200);
-        compareRect(LiquidGeometry.drawerCorner(2, left, 0.5, 800, 600), Qt.rect(-149.5, 636, 300, 200));
     }
 
-    function test_closedDrawersParkPastTheirEdge() {
-        const target = Qt.rect(100, 44, 300, 200);
-        compareRect(LiquidGeometry.drawerClosed(0, target, 36, 1200, 800), Qt.rect(100, -236, 300, 200));
-        compareRect(LiquidGeometry.drawerClosed(1, target, 36, 1200, 800), Qt.rect(1236, 44, 300, 200));
-        compareRect(LiquidGeometry.drawerClosed(2, target, 36, 1200, 800), Qt.rect(100, 836, 300, 200));
-        compareRect(LiquidGeometry.drawerClosed(3, target, 36, 1200, 800), Qt.rect(-336, 44, 300, 200));
+    function test_edgeFramesReachAwayFromTheirEdge() {
+        compareRect(LiquidGeometry.edgeFrame(0, 100, 400, 200, 40, 10), Qt.rect(100, 30, 300, 210));
+        compareRect(LiquidGeometry.edgeFrame(1, 100, 400, 200, 1200, 10), Qt.rect(1000, 100, 210, 300));
+        compareRect(LiquidGeometry.edgeFrame(2, 100, 400, 200, 800, 10), Qt.rect(100, 600, 300, 210));
+        compareRect(LiquidGeometry.edgeFrame(3, 100, 400, 200, 0, 10), Qt.rect(-10, 100, 210, 300));
     }
 
-    function test_emergingDrawerNarrowsTowardItsScreenEdge() {
-        const closed = Qt.rect(100, -236, 300, 200);
-        compareRect(LiquidGeometry.drawerBud(0, closed, 1, 1200, 800), closed);
-        compareRect(LiquidGeometry.drawerBud(0, closed, 0.5, 1200, 800), Qt.rect(175, -236, 150, 200));
-        const atRight = Qt.rect(924, -236, 300, 200);
-        compareRect(LiquidGeometry.drawerBud(0, atRight, 0.5, 1200, 800), Qt.rect(1074, -236, 150, 200));
-        const atLeft = Qt.rect(-24, -236, 300, 200);
-        compareRect(LiquidGeometry.drawerBud(0, atLeft, 0.5, 1200, 800), Qt.rect(-24, -236, 150, 200));
-        const side = Qt.rect(-336, 44, 300, 200);
-        compareRect(LiquidGeometry.drawerBud(3, side, 0.5, 1200, 800), Qt.rect(-336, 94, 300, 100));
+    function test_depthIsMeasuredFromTheAttachedLine() {
+        for (const [edge, contact] of [[0, 40], [1, 1200], [2, 800], [3, 0]]) {
+            const frame = LiquidGeometry.edgeFrame(edge, 100, 400, 200, contact, 24);
+            compare(LiquidGeometry.depthFrom(edge, frame, contact), 200);
+        }
     }
 
-    function test_emergingDrawerCentersOnItsOrigin() {
-        const closed = Qt.rect(900, -236, 300, 200);
-        compareRect(LiquidGeometry.drawerBud(0, closed, 0.5, 1200, 800, 1000), Qt.rect(925, -236, 150, 200));
-        compareRect(LiquidGeometry.drawerBud(0, closed, 0.5, 1200, 800, 1500), Qt.rect(1125, -236, 150, 200));
-        const side = Qt.rect(1236, 300, 300, 200);
-        compareRect(LiquidGeometry.drawerBud(1, side, 0.5, 1200, 800, 450), Qt.rect(1236, 400, 300, 100));
+    function test_onlyTheCornersAwayFromTheEdgeAreRound() {
+        compare(LiquidGeometry.freeCorners(0, 1, 2), Qt.vector4d(0, 0, 2, 1));
+        compare(LiquidGeometry.freeCorners(1, 1, 2), Qt.vector4d(1, 0, 0, 2));
+        compare(LiquidGeometry.freeCorners(2, 1, 2), Qt.vector4d(1, 2, 0, 0));
+        compare(LiquidGeometry.freeCorners(3, 1, 2), Qt.vector4d(0, 1, 2, 0));
     }
 
-    function test_cornerDrawerStartsInsideTheSideEdge() {
-        const centered = Qt.rect(450, -236, 300, 200);
-        compareRect(LiquidGeometry.drawerCorner(0, centered, 0.5, 1200, 800), centered);
-        const atRight = Qt.rect(924, -236, 300, 200);
-        compareRect(LiquidGeometry.drawerCorner(0, atRight, 0.5, 1200, 800), Qt.rect(1074, -236, 300, 200));
-        const atLeft = Qt.rect(-24, -236, 300, 200);
-        compareRect(LiquidGeometry.drawerCorner(0, atLeft, 0, 1200, 800), atLeft);
-        compareRect(LiquidGeometry.drawerCorner(0, atLeft, 1, 1200, 800), Qt.rect(-324, -236, 300, 200));
-        const side = Qt.rect(1236, 624, 300, 200);
-        compareRect(LiquidGeometry.drawerCorner(1, side, 0.5, 1200, 800), Qt.rect(1236, 724, 300, 200));
+    function test_closedDrawersLieFlatAroundTheirOrigin() {
+        const target = Qt.rect(100, 40, 300, 200);
+        compareRect(LiquidGeometry.drawerClosed(0, target, 40, NaN, 72, false, false), Qt.rect(214, 40, 72, 0));
+        compareRect(LiquidGeometry.drawerClosed(0, target, 40, 300, 72, false, false), Qt.rect(264, 40, 72, 0));
+        compareRect(LiquidGeometry.drawerClosed(2, target, 800, NaN, 72, false, false), Qt.rect(214, 800, 72, 0));
+        compareRect(LiquidGeometry.drawerClosed(1, target, 1200, NaN, 72, false, false), Qt.rect(1200, 104, 0, 72));
+        compareRect(LiquidGeometry.drawerClosed(0, target, 40, 9000, 72, false, false), Qt.rect(364, 40, 72, 0));
+        compareRect(LiquidGeometry.drawerClosed(0, target, 40, NaN, 900, false, false), Qt.rect(100, 40, 300, 0));
+    }
+
+    function test_heldSidesStayWhereTheyAre() {
+        const target = Qt.rect(800, 40, 440, 200);
+        compareRect(LiquidGeometry.drawerClosed(0, target, 40, 1000, 40, false, true), Qt.rect(980, 40, 260, 0));
+        compareRect(LiquidGeometry.drawerClosed(0, target, 40, NaN, 40, false, true), Qt.rect(1200, 40, 40, 0));
+        compareRect(LiquidGeometry.drawerClosed(0, target, 40, NaN, 40, true, false), Qt.rect(800, 40, 40, 0));
+        compareRect(LiquidGeometry.drawerClosed(0, target, 40, 1000, 40, true, true), Qt.rect(800, 40, 440, 0));
     }
 
     function test_screenPositionsPlaceItemsByName_data() {

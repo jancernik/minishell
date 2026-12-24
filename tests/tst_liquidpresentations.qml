@@ -26,6 +26,16 @@ TestCase {
         height: 0
     }
 
+    Item {
+        id: barSurface
+        readonly property real contactY: 37
+        width: 800
+        height: 600
+
+        function activatePresentation(presentation) {
+        }
+    }
+
     Component {
         id: drawerComponent
 
@@ -33,8 +43,6 @@ TestCase {
             duration: 0
             contentWidth: 100
             contentHeight: 80
-            cornerBleed: 24
-            deformScale: 0
 
             Item {
                 objectName: "drawer-content-probe"
@@ -71,14 +79,13 @@ TestCase {
         const drawer = createTemporaryObject(drawerComponent, scene, {
             edge: Liquid.LiquidDrawer.Edge.Right,
             alignment: Qt.AlignTop,
-            inset: 0,
             offset: 0
         });
         drawer.show();
         tryCompare(drawer, "phase", Liquid.LiquidContainer.Phase.Open);
 
         compareRect(drawer.contentRect, Qt.rect(700, 0, 100, 80));
-        compareRect(drawer.targetRect, Qt.rect(700, -24, 124, 104));
+        compareRect(drawer.targetRect, Qt.rect(700, -40, 140, 120));
         const probe = findByObjectName(drawer, "drawer-content-probe");
         verify(probe !== null);
         const position = probe.mapToItem(scene, 0, 0);
@@ -93,28 +100,28 @@ TestCase {
                 edge: Liquid.LiquidDrawer.Edge.Top,
                 alignment: Qt.AlignHCenter,
                 content: Qt.rect(350, 0, 100, 80),
-                frame: Qt.rect(350, -24, 100, 104)
+                frame: Qt.rect(350, -40, 100, 120)
             },
             {
                 tag: "right",
                 edge: Liquid.LiquidDrawer.Edge.Right,
                 alignment: Qt.AlignVCenter,
                 content: Qt.rect(700, 260, 100, 80),
-                frame: Qt.rect(700, 260, 124, 80)
+                frame: Qt.rect(700, 260, 140, 80)
             },
             {
                 tag: "bottom",
                 edge: Liquid.LiquidDrawer.Edge.Bottom,
                 alignment: Qt.AlignHCenter,
                 content: Qt.rect(350, 520, 100, 80),
-                frame: Qt.rect(350, 520, 100, 104)
+                frame: Qt.rect(350, 520, 100, 120)
             },
             {
                 tag: "left",
                 edge: Liquid.LiquidDrawer.Edge.Left,
                 alignment: Qt.AlignVCenter,
                 content: Qt.rect(0, 260, 100, 80),
-                frame: Qt.rect(-24, 260, 124, 80)
+                frame: Qt.rect(-40, 260, 140, 80)
             }
         ];
     }
@@ -123,7 +130,6 @@ TestCase {
         const drawer = createTemporaryObject(drawerComponent, scene, {
             edge: data.edge,
             alignment: data.alignment,
-            inset: 0,
             offset: 0
         });
         drawer.show();
@@ -134,34 +140,11 @@ TestCase {
             compare(drawer.radii, Qt.vector4d(0, 0, 24, 24));
     }
 
-    function test_insetDrawerKeepsFreeCorners() {
-        const drawer = createTemporaryObject(drawerComponent, scene, {
-            edge: Liquid.LiquidDrawer.Edge.Top,
-            alignment: Qt.AlignHCenter,
-            inset: 40
-        });
-        drawer.show();
-        tryCompare(drawer, "phase", Liquid.LiquidContainer.Phase.Open);
-        compare(drawer.radii, Qt.vector4d(24, 24, 24, 24));
-        drawer.inset = 0;
-        compare(drawer.radii, Qt.vector4d(0, 0, 24, 24));
-        drawer.edge = Liquid.LiquidDrawer.Edge.Right;
-        drawer.inset = 40;
-        compare(drawer.radii, Qt.vector4d(24, 24, 24, 24));
-        drawer.inset = 20;
-        compare(drawer.radii, Qt.vector4d(24, 20, 20, 24));
-        drawer.inset = 1;
-        compare(drawer.radii, Qt.vector4d(24, 1, 1, 24));
-        drawer.inset = 0;
-        compare(drawer.radii, Qt.vector4d(24, 0, 0, 24));
-    }
-
     function test_topDrawerJoinsSolidBarBoundary() {
         const drawer = createTemporaryObject(drawerComponent, scene, {
             edge: Liquid.LiquidDrawer.Edge.Top,
             alignment: Qt.AlignHCenter,
-            inset: 40,
-            topContactY: 40
+            contactY: 40
         });
         verify(drawer !== null);
         drawer.show();
@@ -177,17 +160,15 @@ TestCase {
                 tag: "left",
                 edge: Liquid.LiquidDrawer.Edge.Left,
                 content: Qt.rect(0, 40, 100, 80),
-                frame: Qt.rect(-24, 40, 124, 80),
-                joined: Qt.vector4d(0, 0, 24, 0),
-                free: Qt.vector4d(0, 24, 24, 0)
+                frame: Qt.rect(-40, 40, 140, 80),
+                joined: Qt.vector4d(0, 0, 24, 0)
             },
             {
                 tag: "right",
                 edge: Liquid.LiquidDrawer.Edge.Right,
                 content: Qt.rect(700, 40, 100, 80),
-                frame: Qt.rect(700, 40, 124, 80),
-                joined: Qt.vector4d(0, 0, 0, 24),
-                free: Qt.vector4d(24, 0, 0, 24)
+                frame: Qt.rect(700, 40, 140, 80),
+                joined: Qt.vector4d(0, 0, 0, 24)
             }
         ];
     }
@@ -196,8 +177,7 @@ TestCase {
         const drawer = createTemporaryObject(drawerComponent, scene, {
             edge: data.edge,
             alignment: Qt.AlignTop,
-            offset: 40,
-            topContactY: 40
+            contactY: 40
         });
         verify(drawer !== null);
         drawer.show();
@@ -205,22 +185,18 @@ TestCase {
         compareRect(drawer.contentRect, data.content);
         compareRect(drawer.targetRect, data.frame);
         compare(drawer.radii, data.joined);
-
-        drawer.topContactY = 0;
-        compare(drawer.radii, data.free);
     }
 
     function test_drawerBoundsContentOnNarrowScene() {
         const drawer = createTemporaryObject(drawerComponent, narrowScene, {
             edge: Liquid.LiquidDrawer.Edge.Right,
             alignment: Qt.AlignBottom,
-            inset: 40,
             offset: -30
         });
         drawer.show();
         tryCompare(drawer, "phase", Liquid.LiquidContainer.Phase.Open);
         compareRect(drawer.contentRect, Qt.rect(0, 0, 80, 50));
-        compareRect(drawer.targetRect, Qt.rect(-24, -24, 128, 98));
+        compareRect(drawer.targetRect, Qt.rect(-40, -40, 160, 130));
     }
 
     function test_drawerWaitsForSceneBeforeOpening() {
@@ -243,7 +219,7 @@ TestCase {
         unmeasuredScene.height = 0;
     }
 
-    function test_drawerViewportRidesFrameDuringMotion() {
+    function test_contentStaysAtItsPlaceWhileTheFrameGrows() {
         const drawer = createTemporaryObject(drawerComponent, scene, {
             edge: Liquid.LiquidDrawer.Edge.Left,
             duration: 180
@@ -251,41 +227,18 @@ TestCase {
         const probe = findByObjectName(drawer, "drawer-content-probe");
         drawer.show();
         tryCompare(drawer, "phase", Liquid.LiquidContainer.Phase.Opening);
-        wait(30);
-        const viewport = probe.parent.parent;
-        const origin = viewport.mapToItem(scene, 0, 0);
-        expectNear(origin.x, drawer.currentRect.x + drawer.contentRect.x - drawer.targetRect.x, 1.5, "moving viewport x");
-        expectNear(origin.y, drawer.currentRect.y + drawer.contentRect.y - drawer.targetRect.y, 1.5, "moving viewport y");
-    }
-
-    function test_insetRetargetKeepsViewportContinuous() {
-        const drawer = createTemporaryObject(drawerComponent, scene, {
-            edge: Liquid.LiquidDrawer.Edge.Top,
-            alignment: Qt.AlignHCenter,
-            inset: 40,
-            duration: 180
-        });
-        const probe = findByObjectName(drawer, "drawer-content-probe");
-        drawer.show();
-        tryCompare(drawer, "phase", Liquid.LiquidContainer.Phase.Open, 500);
-        const viewport = probe.parent.parent;
-        const before = viewport.mapToItem(scene, 0, 0);
-        drawer.inset = 0;
-        compare(drawer.phase, Liquid.LiquidContainer.Phase.Switching);
-        expectNear(drawer.radii.x, 24, 1.5, "initial corner radius");
-        const after = viewport.mapToItem(scene, 0, 0);
-        expectNear(after.y, before.y, 1.5, "retarget viewport y");
-        tryCompare(drawer, "phase", Liquid.LiquidContainer.Phase.Open, 500);
-        expectNear(viewport.mapToItem(scene, 0, 0).y, 0, 0.01, "final viewport y");
-        compare(drawer.radii, Qt.vector4d(0, 0, 24, 24));
+        wait(60);
+        verify(drawer.currentRect.width < drawer.targetRect.width);
+        const origin = probe.mapToItem(scene, 0, 0);
+        expectNear(origin.x, drawer.contentRect.x, 0.01, "content x");
+        expectNear(origin.y, drawer.contentRect.y, 0.01, "content y");
     }
 
     function test_switchingTopContactPreservesViewportAndCorner() {
         const drawer = createTemporaryObject(drawerComponent, scene, {
             edge: Liquid.LiquidDrawer.Edge.Top,
             alignment: Qt.AlignHCenter,
-            inset: 40,
-            topContactY: 40,
+            contactY: 40,
             duration: 180
         });
         verify(drawer !== null);
@@ -294,14 +247,12 @@ TestCase {
         tryCompare(drawer, "phase", Liquid.LiquidContainer.Phase.Open, 500);
         const viewport = probe.parent.parent;
         const before = viewport.mapToItem(scene, 0, 0);
-        drawer.topContactY = 0;
-        drawer.inset = 0;
+        drawer.contactY = 0;
         compare(drawer.phase, Liquid.LiquidContainer.Phase.Switching);
-        expectNear(drawer.radii.x, 0, 1.5, "contact corner");
         expectNear(viewport.mapToItem(scene, 0, 0).y, before.y, 1.5, "switch viewport y");
         tryCompare(drawer, "phase", Liquid.LiquidContainer.Phase.Open, 500);
         compareRect(drawer.contentRect, Qt.rect(350, 0, 100, 80));
-        compareRect(drawer.targetRect, Qt.rect(350, -24, 100, 104));
+        compareRect(drawer.targetRect, Qt.rect(350, -40, 100, 120));
         compare(drawer.radii, Qt.vector4d(0, 0, 24, 24));
     }
 
@@ -309,8 +260,7 @@ TestCase {
         const drawer = createTemporaryObject(drawerComponent, scene, {
             edge: Liquid.LiquidDrawer.Edge.Left,
             alignment: Qt.AlignTop,
-            offset: 40,
-            topContactY: 40,
+            contactY: 40,
             duration: 180
         });
         drawer.show();
@@ -318,14 +268,12 @@ TestCase {
         const probe = findByObjectName(drawer, "drawer-content-probe");
         const viewport = probe.parent.parent;
         const before = viewport.mapToItem(scene, 0, 0);
-        drawer.topContactY = 0;
-        drawer.offset = 0;
+        drawer.contactY = 0;
         compare(drawer.phase, Liquid.LiquidContainer.Phase.Switching);
-        expectNear(drawer.radii.y, 0, 1.5, "initial free top corner");
         expectNear(viewport.mapToItem(scene, 0, 0).y, before.y, 1.5, "side switch viewport y");
         tryCompare(drawer, "phase", Liquid.LiquidContainer.Phase.Open, 500);
         compareRect(drawer.contentRect, Qt.rect(0, 0, 100, 80));
-        compareRect(drawer.targetRect, Qt.rect(-24, -24, 124, 104));
+        compareRect(drawer.targetRect, Qt.rect(-40, -40, 140, 120));
     }
 
     function test_twoDrawersOpenAndRetargetIndependently() {
@@ -352,13 +300,51 @@ TestCase {
         const drawer = createTemporaryObject(drawerComponent, scene, {
             edge: Liquid.LiquidDrawer.Edge.Top,
             alignment: Qt.AlignRight,
-            inset: 40,
-            offset: 0
+            contactY: 40
         });
         drawer.show();
         tryCompare(drawer, "phase", Liquid.LiquidContainer.Phase.Open);
 
         compareRect(drawer.contentRect, Qt.rect(700, 40, 100, 80));
-        compareRect(drawer.targetRect, Qt.rect(700, 40, 124, 80));
+        compareRect(drawer.targetRect, Qt.rect(700, 40, 140, 80));
+    }
+
+    function test_theSurfacePlacesDrawersBelowItsBar() {
+        const top = createTemporaryObject(drawerComponent, scene, {
+            liquidSurface: barSurface,
+            alignment: Qt.AlignRight
+        });
+        const side = createTemporaryObject(drawerComponent, scene, {
+            liquidSurface: barSurface,
+            edge: Liquid.LiquidDrawer.Edge.Right
+        });
+        const bottom = createTemporaryObject(drawerComponent, scene, {
+            liquidSurface: barSurface,
+            edge: Liquid.LiquidDrawer.Edge.Bottom
+        });
+        compareRect(top.contentRect, Qt.rect(700, 37, 0, 0), 101);
+        compare([top.contentRect.y, top.onBar, top.endHeld], [37, true, true]);
+        compare([side.contentRect.y, side.onBar, side.besideBar], [37, false, true]);
+        compare([bottom.contactLine, bottom.onBar, bottom.besideBar], [600, false, false]);
+    }
+
+    function test_aCornerDrawerKeepsItsScreenSideStill() {
+        const drawer = createTemporaryObject(drawerComponent, scene, {
+            alignment: Qt.AlignRight,
+            contactY: 40,
+            emergeFrom: 730,
+            emergeWidth: 20,
+            duration: 180
+        });
+        drawer.show();
+        tryCompare(drawer, "phase", Liquid.LiquidContainer.Phase.Opening);
+        compareRect(drawer.closedRect, Qt.rect(720, 40, 120, 0));
+        const seen = [];
+        while (drawer.phase === Liquid.LiquidContainer.Phase.Opening && seen.length < 100) {
+            seen.push(drawer.currentRect);
+            wait(8);
+        }
+        verify(seen.every(rect => Math.abs(rect.x + rect.width - 840) < 0.01), "right side holds still");
+        verify(seen.every(rect => rect.y === 40), "stays on the bar");
     }
 }

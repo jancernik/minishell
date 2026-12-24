@@ -34,8 +34,6 @@ TestCase {
             duration: 0
             edge: Liquid.LiquidDrawer.Edge.Top
             alignment: Qt.AlignLeft
-            deformScale: 0
-            cornerBleed: 24
 
             Liquid.LiquidDrawerPane {
                 paneId: "overview"
@@ -150,8 +148,7 @@ TestCase {
     function test_morphAndDirectionFromTriggerPositions() {
         const group = createTemporaryObject(groupComponent, scene, {
             duration: 180,
-            inset: 40,
-            topContactY: 40,
+            contactY: 40,
             offset: 120
         });
         const opened = createTemporaryObject(signalSpyComponent, testCase, {
@@ -163,7 +160,7 @@ TestCase {
             signalName: "closed"
         });
         verify(group.showPane("overview", 100));
-        tryCompare(group, "phase", Liquid.LiquidContainer.Phase.Open, 500);
+        tryCompare(group, "phase", Liquid.LiquidContainer.Phase.Open, 1500);
         compare(opened.count, 1);
         const overview = group._pages[0];
         verify(group.showPane("details", 270));
@@ -181,12 +178,12 @@ TestCase {
         verify(group._pages[1].opacity > 0 && group._pages[1].opacity < 1);
         compare(LiquidSlots.select([group], 8, 8).painted.length, 1);
         tryCompare(group, "contentSwitching", false, 500);
-        tryCompare(group, "phase", Liquid.LiquidContainer.Phase.Open, 500);
+        tryCompare(group, "phase", Liquid.LiquidContainer.Phase.Open, 1500);
         compare(group._pages.filter(pane => pane.visible).length, 1);
         verify(group.showPane("status", 190));
         compare(group.slideDirection, -1);
         verify(group._pages[2].x < 0);
-        tryCompare(group, "phase", Liquid.LiquidContainer.Phase.Open, 500);
+        tryCompare(group, "phase", Liquid.LiquidContainer.Phase.Open, 1500);
         compareRect(group.contentRect, Qt.rect(120, 40, 230, 150));
         compare(opened.count, 1);
         compare(closed.count, 0);
@@ -271,82 +268,56 @@ TestCase {
         compare(overview.visible, false);
     }
 
-    function test_eachSwitchChoosesFadeOrScroll() {
+    function test_fadeChangesPanesInPlace() {
         const group = createTemporaryObject(groupComponent, scene, {
             duration: 180
         });
         group.showPane("overview");
-        tryCompare(group, "phase", Liquid.LiquidContainer.Phase.Open, 500);
+        tryCompare(group, "phase", Liquid.LiquidContainer.Phase.Open, 1500);
         const overview = group._activePane;
-        const Transition = Liquid.LiquidDrawerGroup.ContentTransition;
-        group.showPane("details", NaN, Transition.Fade);
+        group.showPane("details", NaN, Liquid.LiquidDrawerGroup.ContentTransition.Fade);
         const details = group._activePane;
-        compare(group._switchTransition, Transition.Fade);
-        compare(overview.x, 0);
-        compare(overview.y, 0);
-        compare(details.x, 0);
-        compare(details.y, 0);
         wait(32);
-        compare(overview.y, 0);
-        compare(details.y, 0);
+        compare(overview.x, 0);
+        compare(details.x, 0);
         verify(overview.opacity < 1 && details.opacity > 0);
         tryCompare(group, "contentSwitching", false, 500);
-
-        group.showPane("status", NaN, Transition.ScrollDown);
-        const status = group._activePane;
-        const clip = findChild(group, "pane-host");
-        compare(group._switchTransition, Transition.ScrollDown);
-        compare(status.y, -Math.max(details.height, status.height));
-        compare(status.opacity, 1);
-        compare(details.opacity, 1);
-        verify(clip.clip);
-        wait(32);
-        verify(status.y < 0 && details.y > 0);
-        compare(status.opacity, 1);
-        compare(details.opacity, 1);
-        tryCompare(group, "contentSwitching", false, 500);
-        compare(status.y, 0);
-        compare(details.visible, false);
-        compare(clip.clip, false);
-
-        group.showPane("overview", NaN, Transition.ScrollUp);
-        const incoming = group._activePane;
-        compare(group._switchTransition, Transition.ScrollUp);
-        compare(incoming.y, Math.max(status.height, incoming.height));
-        compare(incoming.opacity, 1);
-        compare(status.opacity, 1);
-        verify(clip.clip);
-        wait(32);
-        verify(incoming.y > 0 && status.y < 0);
-        compare(incoming.opacity, 1);
-        compare(status.opacity, 1);
-        tryCompare(group, "contentSwitching", false, 500);
-        compare(incoming.y, 0);
-        compare(status.visible, false);
-        compare(clip.clip, false);
+        verify(!overview.visible);
     }
 
-    function test_verticalSlideRisesAndRetainsInterruptedPosition() {
+    function test_aThirdPaneLetsTheFirstFinishLeaving() {
         const group = createTemporaryObject(groupComponent, scene, {
-            duration: 180,
-            contentSlideAxis: Qt.Vertical
+            duration: 180
         });
         group.showPane("overview", 100);
-        tryCompare(group, "phase", Liquid.LiquidContainer.Phase.Open, 500);
-        const overview = group._activePane;
+        tryCompare(group, "phase", Liquid.LiquidContainer.Phase.Open, 1500);
+        const [overview, details, status] = group._pages;
         group.showPane("details", 200);
-        compare(group.slideDirection, 1);
-        verify(group._activePane.y > 0);
-        compare(group._activePane.x, 0);
-        wait(32);
-        const outgoingY = overview.y;
-        verify(outgoingY < 0);
-        group.showPane("overview", 100);
-        verify(Math.abs(overview.y - outgoingY) < 2);
+        wait(40);
+        const before = [overview.opacity, overview.x, details.opacity, details.x];
+        verify(before[0] > 0.05 && before[2] > 0.05);
+        group.showPane("status", 300);
+        compare([overview.opacity, overview.x, details.opacity, details.x], before);
+        verify(overview.visible && details.visible && status.visible);
         tryCompare(group, "contentSwitching", false, 500);
-        compare(overview.x, 0);
-        compare(overview.y, 0);
-        compare(group._pages.filter(pane => pane.visible).length, 1);
+        compare([overview.visible, details.visible, status.visible], [false, false, true]);
+        compare([status.x, status.opacity], [0, 1]);
+    }
+
+    function test_closingMidSlideLeavesThePanesMoving() {
+        const group = createTemporaryObject(groupComponent, scene, {
+            duration: 180
+        });
+        group.showPane("overview", 100);
+        tryCompare(group, "phase", Liquid.LiquidContainer.Phase.Open, 1500);
+        const [overview, details] = group._pages;
+        group.showPane("details", 200);
+        wait(40);
+        const before = [overview.opacity, overview.x, details.opacity, details.x];
+        group.hide();
+        compare([overview.opacity, overview.x, details.opacity, details.x], before);
+        tryCompare(group, "phase", Liquid.LiquidContainer.Phase.Closed, 1500);
+        compare(group._pages.filter(pane => pane.visible).length, 0);
     }
 
     function test_returnToOutgoingPaneKeepsPositionContinuous() {
@@ -354,7 +325,7 @@ TestCase {
             duration: 180
         });
         group.showPane("overview", 100);
-        tryCompare(group, "phase", Liquid.LiquidContainer.Phase.Open, 500);
+        tryCompare(group, "phase", Liquid.LiquidContainer.Phase.Open, 1500);
         group.showPane("details", 200);
         wait(32);
         const outgoingX = group._pages[0].x;
@@ -371,8 +342,8 @@ TestCase {
             duration: 160
         });
         group.showPane("overview", 100);
-        tryCompare(group, "phase", Liquid.LiquidContainer.Phase.Open, 500);
-        mouseMove(group, 30, 50);
+        tryCompare(group, "phase", Liquid.LiquidContainer.Phase.Open, 1500);
+        mouseMove(group, 70, 90);
         tryCompare(group, "pointerInside", true, 500);
         group.showPane("details", 200);
         compare(group.phase, Liquid.LiquidContainer.Phase.Switching);
@@ -392,7 +363,7 @@ TestCase {
         group.showPane("overview", 100);
         tryCompare(group, "phase", Liquid.LiquidContainer.Phase.Opening);
         group.showPane("details", 200);
-        tryCompare(group, "phase", Liquid.LiquidContainer.Phase.Open, 500);
+        tryCompare(group, "phase", Liquid.LiquidContainer.Phase.Open, 1500);
         compare(group.activePaneId, "details");
         compare(opened.count, 1);
     }
@@ -402,16 +373,13 @@ TestCase {
             duration: 160
         });
         group.showPane("overview", 100);
-        tryCompare(group, "phase", Liquid.LiquidContainer.Phase.Open, 500);
+        tryCompare(group, "phase", Liquid.LiquidContainer.Phase.Open, 1500);
         group.showPane("details", 200);
         wait(35);
         group.showPane("status", 300);
         compare(group.activePaneId, "status");
-        compare(group._pages[0].visible, false);
-        compare(group._pages.filter(pane => pane.visible).length, 2);
         group.hide();
-        verify(!group.contentSwitching);
-        tryCompare(group, "phase", Liquid.LiquidContainer.Phase.Closed, 500);
+        tryCompare(group, "phase", Liquid.LiquidContainer.Phase.Closed, 1500);
         compare(group._pages.filter(pane => pane.visible).length, 0);
         group.duration = 0;
         group.showPane("details", 200);

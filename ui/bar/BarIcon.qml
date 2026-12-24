@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import qs.services
 import qs.theme
 import qs.ui.components
 
@@ -67,18 +66,14 @@ Item {
         opacity: root.dimmed ? 0.4 : 1
 
         Behavior on opacity {
-            enabled: !Config.applyingValues
+            enabled: UiMetrics.animate
 
-            NumberAnimation {
-                duration: 120
-            }
+            UiNumberMotion {}
         }
         Behavior on color {
-            enabled: !Config.applyingValues
+            enabled: UiMetrics.animate
 
-            ColorAnimation {
-                duration: 120
-            }
+            UiColorMotion {}
         }
     }
 

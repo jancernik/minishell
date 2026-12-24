@@ -21,8 +21,6 @@ TestCase {
             contentWidth: 100
             contentHeight: 80
             targetRect: Qt.rect(20, 30, 100, 80)
-            closedRect: Qt.rect(20, -82, 100, 2)
-            deformScale: 0
         }
     }
 
@@ -40,8 +38,6 @@ TestCase {
             followImplicitSize: true
             duration: 0
             targetRect: Qt.rect(20, 30, resolvedContentWidth, resolvedContentHeight)
-            closedRect: targetRect
-            deformScale: 0
 
             Item {
                 implicitWidth: implicitRoot.probeWidth
@@ -59,8 +55,6 @@ TestCase {
             contentWidth: 100
             contentHeight: 80
             targetRect: Qt.rect(20, 30, 100, 80)
-            closedRect: Qt.rect(20, -82, 100, 2)
-            deformScale: 0
         }
     }
 
@@ -75,8 +69,6 @@ TestCase {
             contentWidth: 100
             contentHeight: 80
             targetRect: Qt.rect(20, 30, 100, 80)
-            closedRect: Qt.rect(20, -82, 100, 2)
-            deformScale: 0
         }
     }
 
@@ -88,8 +80,6 @@ TestCase {
             contentHeight: 80
             duration: 0
             targetRect: Qt.rect(20, 30, resolvedContentWidth, resolvedContentHeight)
-            closedRect: targetRect
-            deformScale: 0
 
             Item {
                 implicitWidth: 100
@@ -110,8 +100,6 @@ TestCase {
             followImplicitSize: true
             duration: 0
             targetRect: Qt.rect(20, 30, resolvedContentWidth, resolvedContentHeight)
-            closedRect: targetRect
-            deformScale: 0
 
             Item {
                 x: 10
@@ -229,56 +217,36 @@ TestCase {
         compareRect(container.currentRect, container.targetRect);
     }
 
-    function test_springSettlesOnTarget() {
+    function test_contentFadesInWithRoomAndOutFirst() {
         const container = createTemporaryObject(containerComponent, scene, {
-            duration: 120,
-            spring: true,
-            bounce: 0.3
-        });
-        const opened = createTemporaryObject(signalSpyComponent, testCase, {
-            target: container,
-            signalName: "opened"
-        });
-        container.show();
-        tryCompare(container, "phase", Liquid.LiquidContainer.Phase.Open, 1000);
-        compare(opened.count, 1);
-        compareRect(container.currentRect, container.targetRect);
-        container.hide();
-        tryCompare(container, "phase", Liquid.LiquidContainer.Phase.Closed, 1000);
-        compareRect(container.currentRect, container.closedRect);
-    }
-
-    function test_springReversalKeepsMomentum() {
-        const container = createTemporaryObject(containerComponent, scene, {
-            duration: 200,
-            spring: true,
-            bounce: 0
+            closedRect: Qt.rect(60, 30, 20, 0),
+            duration: 300
         });
         container.show();
         tryCompare(container, "phase", Liquid.LiquidContainer.Phase.Opening);
-        wait(40);
-        const beforeClose = container.currentRect;
+        while (container.currentRect.width < 60) {
+            verify(container._contentLevel < 0.05, "content waits for room");
+            wait(5);
+        }
+        tryCompare(container, "phase", Liquid.LiquidContainer.Phase.Open, 1500);
+        compare(container._contentLevel, 1);
         container.hide();
-        compareRect(container.currentRect, beforeClose, 1.5);
-        verify(container._springVelocity.y > 0, "reversal keeps the opening speed");
-        tryCompare(container, "phase", Liquid.LiquidContainer.Phase.Closed, 1000);
-    }
-
-    function test_contentFadesInAfterFrameAndOutFirst() {
-        const container = createTemporaryObject(containerComponent, scene, {
-            duration: 200,
-            contentFade: true,
-            contentScale: 0.1
-        });
-        container.show();
-        tryCompare(container, "phase", Liquid.LiquidContainer.Phase.Opening);
-        verify(container._reveal < 0.5, "content starts hidden");
-        tryCompare(container, "phase", Liquid.LiquidContainer.Phase.Open, 1000);
-        tryCompare(container, "_reveal", 1, 500);
-        container.hide();
-        tryCompare(container, "_reveal", 0, 500);
+        tryVerify(() => container._contentLevel < 0.2, 500);
         verify(container.phase === Liquid.LiquidContainer.Phase.Closing, "content leaves before the frame");
-        tryCompare(container, "phase", Liquid.LiquidContainer.Phase.Closed, 1000);
+        verify(container.currentRect.height > 5);
+        tryCompare(container, "phase", Liquid.LiquidContainer.Phase.Closed, 1500);
+    }
+
+    function test_aMovedAttachmentLeavesThePanelInPlace() {
+        const container = createTemporaryObject(containerComponent, scene, {
+            contactLine: 30,
+            duration: 200
+        });
+        container.show();
+        tryCompare(container, "phase", Liquid.LiquidContainer.Phase.Open, 1500);
+        const bottom = container.currentRect.y + container.currentRect.height;
+        container.contactLine = 10;
+        expectNear(container.currentRect.y + container.currentRect.height, bottom, 0.01, "bottom");
     }
 
     function test_rapidReopenEmitsOnlyCompletedSignals() {
@@ -320,8 +288,8 @@ TestCase {
         container.show();
         tryCompare(container, "phase", Liquid.LiquidContainer.Phase.Opening);
         container.targetRect = Qt.rect(240, 180, 180, 130);
-        compare(container.phase, Liquid.LiquidContainer.Phase.Switching);
-        tryCompare(container, "phase", Liquid.LiquidContainer.Phase.Open, 500);
+        compare(container.phase, Liquid.LiquidContainer.Phase.Opening);
+        tryCompare(container, "phase", Liquid.LiquidContainer.Phase.Open, 1000);
         compare(opened.count, 1);
         compareRect(container.currentRect, container.targetRect);
     }

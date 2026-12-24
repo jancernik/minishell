@@ -779,24 +779,13 @@ def runtime(debug, duration, monitors):
                     call("openPresentationOn", DRAWER_ID, monitor)
                     wait_state("debug-liquid-drawer", monitor, lambda value: value["phase"] == 3)
 
-                    def parked_on_edge(value, edge):
+                    def flat_on_edge(value, edge, boundary):
                         rect = value["closedRect"]
                         if edge == "top":
-                            return rect["y"] + rect["height"] <= 0
-                        if edge == "right":
-                            return rect["x"] >= scene_width
+                            return rect["y"] == boundary and rect["height"] == 0
                         if edge == "bottom":
-                            return rect["y"] >= scene_height
-                        return rect["x"] + rect["width"] <= 0
-
-                    def parked_at_distance(value, edge, distance):
-                        rect = value["closedRect"]
-                        target = value["targetRect"]
-                        if edge == "top":
-                            return rect["y"] == -target["height"] - distance
-                        if edge == "left":
-                            return rect["x"] == -target["width"] - distance
-                        return rect["x"] == scene_width + distance
+                            return rect["y"] == scene_height and rect["height"] == 0
+                        return rect["x"] == (0 if edge == "left" else scene_width) and rect["width"] == 0
 
                     for solid in (False, True):
                         write_config(config_home, duration, solid=solid)
@@ -837,7 +826,7 @@ def runtime(debug, duration, monitors):
                                         and value["paintedShapeCount"] == (2 if solid else 1)
                                         and abs(value["contentRect"]["x"] - x) < 1
                                         and abs(value["contentRect"]["y"] - y) < 1
-                                        and parked_on_edge(value, edge)
+                                        and flat_on_edge(value, edge, top_boundary)
                                     ),
                                 )
                                 rect = changed["contentRect"]
@@ -865,7 +854,7 @@ def runtime(debug, duration, monitors):
                                     and value["paintedShapeCount"] == (2 if solid else 1)
                                     and value["contentRect"]["y"] == top_boundary
                                     and value["targetRect"]["y"] == (top_boundary if solid else -edge_bleed)
-                                    and parked_at_distance(value, edge, 4)
+                                    and flat_on_edge(value, edge, top_boundary)
                                 ),
                             )
                             require(

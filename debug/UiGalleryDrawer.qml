@@ -41,8 +41,6 @@ LiquidDrawer {
     property color accent: "#df9540"
     readonly property color accentDefault: "#df9540"
 
-    readonly property real topBoundaryY: Theme.barSolid ? Theme.barHeight : 0
-
     // Indicator states first, then every other registry icon by name.
     readonly property var iconGroups: {
         const indicators = IndicatorLogic.catalog();
@@ -90,10 +88,8 @@ LiquidDrawer {
     wantsKeyboardFocus: true
     edge: LiquidDrawer.Edge.Right
     alignment: Qt.AlignTop
-    topContactY: topBoundaryY
-    offset: topBoundaryY
     contentWidth: 396
-    contentHeight: Math.max(1, sceneHeight - topBoundaryY)
+    contentHeight: Math.max(1, sceneHeight - contactY)
 
     onOpened: Qt.callLater(() => closeButton.forceActiveFocus(Qt.TabFocusReason))
 

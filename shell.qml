@@ -7,6 +7,9 @@
 //@ pragma DefaultEnv QSG_RENDER_LOOP=threaded
 // Subpixel text antialiasing, which Qt enables by default only on Vulkan.
 //@ pragma DefaultEnv QSG_DISTANCEFIELD_ANTIALIASING=subpixel
+// Collects JavaScript garbage in one go. Qt's incremental collector falls
+// behind during steady animation, and each frame then costs more than the last.
+//@ pragma DefaultEnv QV4_GC_TIMELIMIT=0
 pragma ComponentBehavior: Bound
 
 import QtQuick

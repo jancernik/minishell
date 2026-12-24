@@ -36,7 +36,6 @@ LiquidModalSurface {
         presentationId: "power"
         edge: LiquidDrawer.Edge.Bottom
         alignment: Qt.AlignHCenter
-        inset: 0
         contentWidth: page.implicitWidth
         contentHeight: page.implicitHeight
 

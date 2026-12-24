@@ -924,9 +924,9 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 1000,
-          "default": 450,
-          "title": "Open and morph",
-          "description": "Default opening and morphing duration in milliseconds, or the spring's response time with spring motion on. Set to zero for immediate motion.",
+          "default": 385,
+          "title": "Open and close",
+          "description": "How long surfaces take to open and close, in milliseconds. It sets the pace of their springs. Set to zero for immediate motion.",
           "x-ui": {
             "order": 40,
             "step": 10,
@@ -934,219 +934,6 @@
             "section": "surfaces",
             "unit": "ms",
             "keywords": "animation duration speed"
-          }
-        },
-        "spring": {
-          "type": "boolean",
-          "default": true,
-          "title": "Spring motion",
-          "description": "Move surfaces on a spring that keeps its speed when interrupted. Off, they follow a fixed curve.",
-          "x-ui": {
-            "order": 42,
-            "page": "motion",
-            "section": "surfaces"
-          }
-        },
-        "bounce": {
-          "type": "number",
-          "minimum": 0,
-          "maximum": 0.6,
-          "default": 0.2,
-          "title": "Bounce",
-          "description": "How far a spring overshoots and rebounds before settling.",
-          "x-ui": {
-            "order": 44,
-            "step": 0.05,
-            "decimals": 2,
-            "page": "motion",
-            "section": "surfaces",
-            "unit": "%",
-            "displayScale": 100,
-            "dependsOn": "liquid.spring"
-          }
-        },
-        "deform": {
-          "type": "number",
-          "minimum": 0,
-          "maximum": 0.4,
-          "default": 0.03,
-          "title": "Deformation",
-          "description": "How much a moving surface stretches along its travel before settling.",
-          "x-ui": {
-            "order": 50,
-            "step": 0.01,
-            "decimals": 2,
-            "page": "motion",
-            "section": "surfaces"
-          }
-        },
-        "deformContent": {
-          "type": "boolean",
-          "default": false,
-          "title": "Deform content",
-          "description": "Stretch and squash a moving surface's content along with it. Off, only the outline stretches, outward along the travel, and the content stays rigid.",
-          "x-ui": {
-            "order": 51,
-            "page": "motion",
-            "section": "surfaces"
-          }
-        },
-        "bulge": {
-          "type": "number",
-          "minimum": 0,
-          "maximum": 40,
-          "default": 14,
-          "title": "Bulge",
-          "description": "How far the leading and trailing faces of a moving surface bow outward.",
-          "x-ui": {
-            "order": 52,
-            "step": 1,
-            "page": "motion",
-            "section": "surfaces",
-            "unit": "px"
-          }
-        },
-        "neck": {
-          "type": "number",
-          "minimum": 0,
-          "maximum": 2,
-          "default": 0.8,
-          "title": "Neck",
-          "description": "How much wider a moving surface's joins to the screen edge and other surfaces grow, as a share of the contact radius.",
-          "x-ui": {
-            "order": 54,
-            "step": 0.05,
-            "decimals": 2,
-            "page": "motion",
-            "section": "surfaces",
-            "unit": "%",
-            "displayScale": 100,
-            "keywords": "join fillet merge"
-          }
-        },
-        "contentTravel": {
-          "type": "number",
-          "minimum": 0,
-          "maximum": 1,
-          "default": 0.6,
-          "title": "Content travel",
-          "description": "How much of a drawer's travel its content follows. Lower values keep the content nearer its place while the surface grows over it.",
-          "x-ui": {
-            "order": 56,
-            "step": 0.05,
-            "decimals": 2,
-            "page": "motion",
-            "section": "surfaces",
-            "unit": "%",
-            "displayScale": 100
-          }
-        },
-        "contentFade": {
-          "type": "boolean",
-          "default": true,
-          "title": "Content fade",
-          "description": "Fade and grow a surface's content in just after it starts opening, and fade it out first when it closes.",
-          "x-ui": {
-            "order": 57,
-            "page": "motion",
-            "section": "surfaces"
-          }
-        },
-        "contentScale": {
-          "type": "number",
-          "minimum": 0,
-          "maximum": 0.2,
-          "default": 0.05,
-          "title": "Content grow",
-          "description": "How much smaller content starts while fading in, as a share of its size.",
-          "x-ui": {
-            "order": 58,
-            "step": 0.01,
-            "decimals": 2,
-            "page": "motion",
-            "section": "surfaces",
-            "unit": "%",
-            "displayScale": 100,
-            "dependsOn": "liquid.contentFade"
-          }
-        },
-        "emergeWidth": {
-          "type": "number",
-          "minimum": 0.2,
-          "maximum": 1,
-          "default": 0.6,
-          "title": "Emerge width",
-          "description": "How wide a drawer is as it starts to come out of the edge, as a share of its full width. It widens to full size as it opens.",
-          "x-ui": {
-            "order": 59,
-            "step": 0.05,
-            "decimals": 2,
-            "page": "motion",
-            "section": "surfaces",
-            "unit": "%",
-            "displayScale": 100
-          }
-        },
-        "triggerEmergeWidth": {
-          "type": "number",
-          "minimum": 0.1,
-          "maximum": 1,
-          "default": 0.25,
-          "title": "Emerge width from a trigger",
-          "description": "How wide a drawer opened from a bar icon is as it starts to come out under that icon, as a share of its full width.",
-          "x-ui": {
-            "order": 61,
-            "step": 0.05,
-            "decimals": 2,
-            "page": "motion",
-            "section": "surfaces",
-            "unit": "%",
-            "displayScale": 100
-          }
-        },
-        "cornerEmerge": {
-          "type": "number",
-          "minimum": 0,
-          "maximum": 1,
-          "default": 0.5,
-          "title": "Corner emerge",
-          "description": "How far a drawer in a screen corner, when not opened from a bar icon, starts inside the side edge as well, as a share of its emerging width, so it grows out of the corner.",
-          "x-ui": {
-            "order": 60,
-            "step": 0.05,
-            "decimals": 2,
-            "page": "motion",
-            "section": "surfaces",
-            "unit": "%",
-            "displayScale": 100
-          }
-        },
-        "stiffness": {
-          "type": "integer",
-          "minimum": 20,
-          "maximum": 600,
-          "default": 150,
-          "title": "Spring stiffness",
-          "description": "How hard a deformed surface is pulled back to its resting shape.",
-          "x-ui": {
-            "order": 62,
-            "step": 10,
-            "page": "motion",
-            "section": "surfaces"
-          }
-        },
-        "damping": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 60,
-          "default": 30,
-          "title": "Spring damping",
-          "description": "How quickly the settling wobble dies out.",
-          "x-ui": {
-            "order": 70,
-            "step": 1,
-            "page": "motion",
-            "section": "surfaces"
           }
         },
         "backdropOpacity": {
@@ -1593,7 +1380,7 @@
           "type": "boolean",
           "default": false,
           "title": "Show probe",
-          "description": "Show the draggable deformation and field-fusion probe.",
+          "description": "Show the draggable field-fusion probe.",
           "x-ui": {
             "order": 220
           }
@@ -1656,7 +1443,7 @@
           "enum": ["top-left", "top-center", "top-right", "left-center", "center", "right-center", "bottom-left", "bottom-center", "bottom-right"],
           "default": "bottom-center",
           "title": "Position",
-          "description": "Initial screen position of the draggable deformation probe.",
+          "description": "Initial screen position of the draggable field probe.",
           "x-ui": {
             "order": 260,
             "optionLabels": ["Top left", "Top center", "Top right", "Left center", "Center", "Right center", "Bottom left", "Bottom center", "Bottom right"],

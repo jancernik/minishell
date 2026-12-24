@@ -64,13 +64,11 @@ Item {
             target: previous
             property: "opacity"
             to: 0
-            duration: 140
         }
         UiNumberMotion {
             target: current
             property: "opacity"
             to: 1
-            duration: 140
         }
     }
 }

@@ -21,8 +21,6 @@ LiquidDrawerGroup {
     property string monitorName: ""
     // Set by the bar while the pointer is over it.
     property bool triggerHovered: false
-    // Whether the drawer attaches below the bar or to the screen edge.
-    property bool barAttached: Theme.barSolid
     property bool centerOpen: false
     property bool touchOpened: false
     property bool keyboardOpened: false
@@ -167,8 +165,6 @@ LiquidDrawerGroup {
     wantsKeyboardFocus: true
     edge: LiquidDrawer.Edge.Top
     alignment: Qt.AlignHCenter
-    topContactY: root.barAttached ? Theme.barHeight : 0
-    inset: topContactY
     contentTransition: LiquidDrawerGroup.ContentTransition.Fade
     open: root.centerOpen || (root.popupsHere && root.popupsLaidOut)
     selectedPaneId: "popups"
@@ -341,7 +337,7 @@ LiquidDrawerGroup {
             padding: 12
             topPadding: 6
             bottomPadding: empty ? 6 : 12
-            maximumHeight: Math.min(760, (root.sceneHeight - root.inset) * 0.8)
+            maximumHeight: Math.min(760, (root.sceneHeight - root.contactY) * 0.8)
 
             // An empty center is one centered line; otherwise a title with
             // Clear all.

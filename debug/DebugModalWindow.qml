@@ -18,7 +18,6 @@ LiquidModalSurface {
 
         edge: DebugState.edge(DebugState.modalEdge)
         alignment: DebugState.alignment(DebugState.modalAlignment, horizontalEdge)
-        inset: 0
         contentWidth: 348
         contentHeight: 246
 

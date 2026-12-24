@@ -49,8 +49,6 @@ LiquidShapeGroup {
             width: 104
             height: 52
             radius: 14
-            acceptsInput: false
-            deformScale: 0
 
             Text {
                 anchors.centerIn: parent

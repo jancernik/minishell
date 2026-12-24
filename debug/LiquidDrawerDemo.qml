@@ -12,14 +12,10 @@ LiquidDrawer {
     readonly property string edgeName: DebugState.drawerEdge.toUpperCase()
     readonly property string alignmentName: DebugState.drawerAlignment.toUpperCase()
     readonly property bool horizontalEdge: edge === LiquidDrawer.Edge.Top || edge === LiquidDrawer.Edge.Bottom
-    readonly property real topBoundaryY: Theme.barSolid ? Theme.barHeight : 0
 
     presentationId: "debug-liquid-drawer"
     edge: DebugState.edge(DebugState.drawerEdge)
     alignment: DebugState.alignment(DebugState.drawerAlignment, horizontalEdge)
-    topContactY: topBoundaryY
-    inset: edge === LiquidDrawer.Edge.Top ? topBoundaryY : 0
-    offset: !horizontalEdge && DebugState.drawerAlignment === "start" ? topBoundaryY : 0
     contentWidth: 360
     contentHeight: 244
 

@@ -28,3 +28,15 @@ Per window on OpenGL, a 64 × 64 surface adds about 2 MiB of video memory, 15 Mi
 Isolated windows: one 1 × 1 window costs 71 MiB of video memory with Vulkan and about 8 MiB with OpenGL; eight cost 555 MiB and 22 MiB. A hidden window releases its device.
 
 The previous default, Vulkan, used 1708 MiB after three hours of use, with 21 Vulkan devices for the 21 mapped surfaces, and stayed level over that time. Idle, the shell draws nothing and uses no GPU time.
+
+## Panel motion
+
+Measured 2026-12-24 at 120 Hz on one 2560 × 1440 monitor with the GPU above and Qt 6.12.1. The previous and current motion ran in turns in the same test copy, three opens and closes at a time, with `liquid.motionDuration` at 450.
+
+| | previous | current |
+| --- | --- | --- |
+| CPU per open and close, sound panel | 166 to 193 ms | 110 to 113 ms |
+| CPU per open and close, notifications | 146 to 173 ms | 90 to 93 ms |
+| GPU use while opening and closing | 10.4 % | 9.9 % |
+
+Over 1206 frames of movement across all panels, the longest took 11.0 ms and none was late. Over 24 quick repeats, `QV4_GC_TIMELIMIT=0` kept the CPU cost between 97 and 110 ms. Without it one run stayed level and another rose from 102 to 237 ms.

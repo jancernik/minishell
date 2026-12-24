@@ -42,7 +42,6 @@ TestCase {
                 contentWidth: 360
                 contentHeight: 244
                 duration: 140
-                deformScale: 0
                 Item {
                     anchors.fill: parent
                     TapHandler {

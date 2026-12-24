@@ -76,71 +76,60 @@ function drawerFrame(contentRect, cornerBleed, sceneWidth, sceneHeight) {
     return Qt.rect(contentRect.x - left, contentRect.y - top, width, height);
 }
 
-function drawerClosed(edge, target, parkDistance, sceneWidth, sceneHeight) {
-    const gap = Number.isFinite(parkDistance) ? Math.max(0, parkDistance) : 0;
-    if (edge === 3)
-        return Qt.rect(-target.width - gap, target.y, target.width, target.height);
-    if (edge === 1)
-        return Qt.rect(sceneWidth + gap, target.y, target.width, target.height);
+function runsAlongX(edge) {
+    return edge === 0 || edge === 2;
+}
+
+// The rectangle spanning `start` to `end` along `edge`, reaching `depth` away
+// from the attached line at `contact` and `back` behind it.
+function edgeFrame(edge, start, end, depth, contact, back) {
+    const length = Math.max(0, end - start);
+    const thickness = Math.max(0, depth + back);
     if (edge === 0)
-        return Qt.rect(target.x, -target.height - gap, target.width, target.height);
-    return Qt.rect(target.x, sceneHeight + gap, target.width, target.height);
+        return Qt.rect(start, contact - back, length, thickness);
+    if (edge === 2)
+        return Qt.rect(start, contact - depth, length, thickness);
+    if (edge === 3)
+        return Qt.rect(contact - back, start, thickness, length);
+    return Qt.rect(contact - depth, start, thickness, length);
 }
 
-function budStart(atStart, atEnd, start, length, budLength) {
-    if (atStart && !atEnd)
-        return start;
-    if (atEnd && !atStart)
-        return start + length - budLength;
-    return start + (length - budLength) / 2;
+// How far `rect` reaches from the attached line at `contact`.
+function depthFrom(edge, rect, contact) {
+    if (edge === 0)
+        return rect.y + rect.height - contact;
+    if (edge === 2)
+        return contact - rect.y;
+    return edge === 3 ? rect.x + rect.width - contact : contact - rect.x;
 }
 
-// Narrows a closed drawer across its edge to `share` of its width. Centered
-// on `origin`, a position along the edge, when it is finite. Otherwise it
-// keeps to a screen edge it touches, or else stays centered.
-function drawerBud(edge, closed, share, sceneWidth, sceneHeight, origin) {
-    const scale = Number.isFinite(share) ? clamp(share, 0.05, 1) : 1;
-    if (scale >= 1)
-        return closed;
-    const horizontal = edge === 0 || edge === 2;
-    if (Number.isFinite(origin)) {
-        const start = horizontal ? closed.x : closed.y;
-        const length = horizontal ? closed.width : closed.height;
-        const budStartAt = clamp(origin, start, start + length) - length * scale / 2;
-        if (horizontal)
-            return Qt.rect(budStartAt, closed.y, length * scale, closed.height);
-        return Qt.rect(closed.x, budStartAt, closed.width, length * scale);
-    }
-    if (horizontal) {
-        const width = closed.width * scale;
-        const atStart = closed.x <= 0.5;
-        const atEnd = closed.x + closed.width >= sceneWidth - 0.5;
-        const x = budStart(atStart, atEnd, closed.x, closed.width, width);
-        return Qt.rect(x, closed.y, width, closed.height);
-    }
-    const height = closed.height * scale;
-    const atStart = closed.y <= 0.5;
-    const atEnd = closed.y + closed.height >= sceneHeight - 0.5;
-    const y = budStart(atStart, atEnd, closed.y, closed.height, height);
-    return Qt.rect(closed.x, y, closed.width, height);
+// (topLeft, topRight, bottomRight, bottomLeft) with `start` and `end` on the
+// two corners away from `edge`, and square corners on it.
+function freeCorners(edge, start, end) {
+    if (edge === 0)
+        return Qt.vector4d(0, 0, end, start);
+    if (edge === 2)
+        return Qt.vector4d(start, end, 0, 0);
+    return edge === 3 ? Qt.vector4d(0, start, end, 0) : Qt.vector4d(start, 0, 0, end);
 }
 
-// Moves a closed drawer that touches one screen edge beside its own further
-// into that edge by `share` of its size, so it emerges from the corner.
-function drawerCorner(edge, closed, share, sceneWidth, sceneHeight) {
-    const amount = Number.isFinite(share) ? clamp(share, 0, 1) : 0;
-    if (amount <= 0)
-        return closed;
-    if (edge === 0 || edge === 2) {
-        const atStart = closed.x <= 0.5;
-        const atEnd = closed.x + closed.width >= sceneWidth - 0.5;
-        const shift = atStart === atEnd ? 0 : (atStart ? -1 : 1) * closed.width * amount;
-        return Qt.rect(closed.x + shift, closed.y, closed.width, closed.height);
-    }
-    const atStart = closed.y <= 0.5;
-    const atEnd = closed.y + closed.height >= sceneHeight - 0.5;
-    const shift = atStart === atEnd ? 0 : (atStart ? -1 : 1) * closed.height * amount;
-    return Qt.rect(closed.x, closed.y + shift, closed.width, closed.height);
+// Where a drawer with this `target` frame starts and ends its motion: flat on
+// its attached line, `length` wide around `origin`. A side held by a screen
+// edge or the bar stays where it is. Without a finite origin the drawer comes
+// out of its held side, or else out of its middle.
+function drawerClosed(edge, target, contact, origin, length, startHeld, endHeld) {
+    const alongX = runsAlongX(edge);
+    const first = alongX ? target.x : target.y;
+    const last = first + (alongX ? target.width : target.height);
+    const span = clamp(length, 0, last - first);
+    let middle = (first + last) / 2;
+    if (Number.isFinite(origin))
+        middle = clamp(origin, first, last);
+    else if (startHeld !== endHeld)
+        middle = startHeld ? first + span / 2 : last - span / 2;
+    const start = startHeld ? first : middle - span / 2;
+    const end = endHeld ? last : middle + span / 2;
+    return edgeFrame(edge, start, Math.max(start, end), 0, contact, 0);
 }
 
 // Top-left point for an item of `size` at a named position on a `scene` sized
