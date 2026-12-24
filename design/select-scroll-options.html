@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Minishell · select and scrollbar study</title>
+<style>
+  :root { color-scheme: dark; font-family: "Noto Sans", system-ui, sans-serif; background: #000; color: #f5f5f5; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #000; }
+  .board { max-width: 1232px; margin: 0 auto; padding: 32px 32px 48px; }
+  .eyebrow { margin: 0 0 9px; color: #adadad; font: 11px/1.3 "JetBrains Mono", monospace; letter-spacing: .12em; text-transform: uppercase; }
+  h1 { margin: 0; font-size: 26px; line-height: 1.2; font-weight: 600; letter-spacing: -.03em; }
+  .intro { margin: 9px 0 25px; color: #c5c5c5; font-size: 13px; line-height: 1.5; }
+  .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .study { min-width: 0; padding: 18px; background: #090909; border-radius: 12px; }
+  .title { display: flex; align-items: baseline; gap: 10px; margin-bottom: 5px; }
+  .letter { color: #adadad; font: 12px/1 "JetBrains Mono", monospace; }
+  h2 { margin: 0; font-size: 17px; font-weight: 600; }
+  .description { min-height: 38px; margin: 0 0 22px; color: #adadad; font-size: 12px; line-height: 1.5; }
+  .field-label { margin: 0 0 9px; color: #c5c5c5; font: 11px/1 "JetBrains Mono", monospace; letter-spacing: .08em; text-transform: uppercase; }
+  .select { max-width: 300px; }
+  .trigger { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; height: 42px; padding: 0 12px; border: 0; border-radius: 8px; background: #161616; color: #f5f5f5; text-align: left; font: 13px/1.2 inherit; cursor: pointer; }
+  .trigger-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chevron { flex: none; width: 15px; height: 15px; transition: transform 150ms ease; }
+  .select:not(.open) .chevron { transform: rotate(180deg); }
+  .menu { width: 100%; margin-top: 5px; padding: 5px 4px; border-radius: 10px; background: #0c0c0c; }
+  .select:not(.open) .menu { display: none; }
+  .menu-inner { display: grid; grid-template-columns: minmax(0, 1fr) 12px; max-height: 260px; }
+  .options { min-width: 0; max-height: 260px; overflow-y: auto; scrollbar-width: none; }
+  .options::-webkit-scrollbar { display: none; }
+  .option { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 52px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: #d1d1d1; cursor: pointer; text-align: left; font: 12px/1.25 inherit; }
+  .option .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .option .check { flex: none; width: 16px; height: 16px; visibility: hidden; }
+  .option[aria-selected="true"] .check { visibility: visible; }
+  .option:focus-visible, .trigger:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+  .rail { position: relative; width: 12px; height: 100%; }
+  .thumb { position: absolute; right: 2px; top: 3px; width: 8px; height: 110px; border-radius: 4px; background: #777; }
+  .variant-a .option { border-radius: 0; }
+  .variant-a .option:not(:last-child) { border-bottom: 1px solid #252525; }
+  .variant-a .option[aria-selected="true"] { background: #292929; color: #fff; }
+  .variant-a .option:hover:not([aria-selected="true"]) { background: #191919; }
+  .variant-b .menu { background: #000; }
+  .variant-b .option { min-height: 46px; margin-bottom: 6px; background: #1d1d1d; color: #f5f5f5; }
+  .variant-b .option[aria-selected="true"] { background: #313131; }
+  .variant-b .option:hover:not([aria-selected="true"]) { background: #282828; }
+  .variant-c .menu { background: #0c0c0c; }
+  .variant-c .option { min-height: 52px; padding-left: 17px; border-radius: 0; }
+  .variant-c .option:not(:last-child) { border-bottom: 1px solid #282828; }
+  .variant-c .option[aria-selected="true"] { color: #fff; font-weight: 600; box-shadow: inset 2px 0 #f5f5f5; }
+  .variant-c .option:hover:not([aria-selected="true"]) { background: #171717; }
+  .caption { max-width: 300px; min-height: 36px; margin: 14px 0 0; color: #adadad; font-size: 11px; line-height: 1.45; }
+  .alignment { display: grid; grid-template-columns: minmax(0, 1fr) 390px; gap: 28px; align-items: center; margin-top: 22px; padding: 20px 22px; border: 1px solid #242424; border-radius: 10px; }
+  .alignment h2 { margin-bottom: 6px; font-size: 14px; }
+  .alignment p { max-width: 615px; margin: 0; color: #adadad; font-size: 12px; line-height: 1.5; }
+  .gallery-mini { width: 390px; padding: 12px 22px; background: #000; }
+  .gallery-row { position: relative; height: 44px; border-radius: 8px; background: #1d1d1d; }
+  .gallery-row::before { content: "Studio 5G"; position: absolute; left: 12px; top: 13px; color: #f5f5f5; font-size: 12px; }
+  .gallery-scroll { position: absolute; left: calc(100% + 8px); top: 5px; width: 8px; height: 34px; border-radius: 4px; background: #777; }
+  .guide { display: flex; justify-content: space-between; margin-top: 6px; color: #858585; font: 10px/1 "JetBrains Mono", monospace; }
+  @media (max-width: 970px) { .grid { grid-template-columns: 1fr; } .study { display: grid; grid-template-columns: minmax(170px, 1fr) minmax(260px, 300px); column-gap: 20px; } .study .title, .study .description, .study .caption { grid-column: 1; } .study .field-label, .study .select { grid-column: 2; } .study .field-label { grid-row: 1; align-self: end; } .study .select { grid-row: 2 / span 3; } .alignment { grid-template-columns: 1fr; } }
+  @media (max-width: 640px) { .board { padding: 22px 16px 32px; } .study { display: block; } .study .description { min-height: 0; margin-bottom: 17px; } .alignment { padding: 16px; } .gallery-mini { max-width: 100%; } }
+  @media (prefers-reduced-motion: reduce) { .chevron { transition: none; } }
+</style>
+</head>
+<body>
+<main class="board">
+  <p class="eyebrow">Minishell / control study</p>
+  <h1>Three ways to open the font list</h1>
+  <p class="intro">Same fonts, selection check, and scroll behavior. Click a font or the trigger to compare the treatments.</p>
+  <div class="grid" id="variants"></div>
+  <section class="alignment" aria-labelledby="gallery-heading">
+    <div>
+      <h2 id="gallery-heading">Gallery scrollbar placement</h2>
+      <p>Keep the content centered with equal 22 px margins. Put the 8 px thumb in the existing outer right margin, beyond the content edge. It should not cover rows or shrink their width.</p>
+    </div>
+    <div class="gallery-mini" aria-hidden="true">
+      <div class="gallery-row"><span class="gallery-scroll"></span></div>
+      <div class="guide"><span>22 px left</span><span>content</span><span>22 px right / thumb</span></div>
+    </div>
+  </section>
+</main>
+<script>
+  const fonts = [
+    "NotoSans Nerd Font Propo", "JetBrainsMono Nerd Font Mono", "CaskaydiaCove Nerd Font",
+    "FiraCode Nerd Font Mono", "Hack Nerd Font", "Iosevka Nerd Font Mono",
+    "RobotoMono Nerd Font", "UbuntuMono Nerd Font", "Monaspace Neon Nerd Font", "DejaVuSans Nerd Font"
+  ];
+  const variants = [
+    { key: "a", name: "Quiet menu", description: "Square selection and hover fills within a continuous, lightly ruled list.", note: "Only the trigger and menu shell have rounded corners." },
+    { key: "b", name: "Tonal rows", description: "Separate filled rows with an honest gap between every option.", note: "Closest to the current card language, but more deliberate about spacing." },
+    { key: "c", name: "Ledger", description: "Text-first lines with a slim selected mark at the left.", note: "Densest and least card-like. Selection stays visible without another pill." }
+  ];
+  const arrow = '<svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+  const check = '<svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 12 5 5L20 6"/></svg>';
+  const board = document.querySelector('#variants');
+  for (const variant of variants) {
+    const article = document.createElement('article');
+    article.className = `study variant-${variant.key}`;
+    article.innerHTML = `<div class="title"><span class="letter">${variant.key.toUpperCase()}</span><h2>${variant.name}</h2></div>
+      <p class="description">${variant.description}</p>
+      <p class="field-label">Icon font</p>
+      <div class="select open"><button type="button" class="trigger" aria-expanded="true"><span class="trigger-label">${fonts[0]}</span>${arrow}</button>
+      <div class="menu"><div class="menu-inner"><div class="options" role="listbox" aria-label="Icon font"></div><div class="rail" aria-hidden="true"><span class="thumb"></span></div></div></div></div>
+      <p class="caption">${variant.note}</p>`;
+    board.append(article);
+    const picker = article.querySelector('.select');
+    const options = picker.querySelector('.options');
+    const thumb = picker.querySelector('.thumb');
+    const trigger = picker.querySelector('.trigger');
+    fonts.forEach((name, index) => {
+      const option = document.createElement('button');
+      option.type = 'button';
+      option.className = 'option';
+      option.setAttribute('role', 'option');
+      option.setAttribute('aria-selected', String(index === 0));
+      option.innerHTML = `<span class="name"></span>${check}`;
+      option.querySelector('.name').textContent = name;
+      option.addEventListener('click', () => {
+        options.querySelector('[aria-selected="true"]')?.setAttribute('aria-selected', 'false');
+        option.setAttribute('aria-selected', 'true');
+        trigger.querySelector('.trigger-label').textContent = name;
+        picker.classList.remove('open');
+        trigger.setAttribute('aria-expanded', 'false');
+        trigger.focus();
+      });
+      options.append(option);
+    });
+    trigger.addEventListener('click', () => {
+      const open = picker.classList.toggle('open');
+      trigger.setAttribute('aria-expanded', String(open));
+    });
+    trigger.addEventListener('keydown', event => {
+      if (event.key !== 'Escape') return;
+      picker.classList.remove('open');
+      trigger.setAttribute('aria-expanded', 'false');
+    });
+    const updateThumb = () => {
+      const viewport = options.clientHeight;
+      const fraction = Math.min(1, viewport / options.scrollHeight);
+      const height = Math.max(36, (viewport - 6) * fraction);
+      thumb.style.height = `${height}px`;
+      thumb.style.top = `${3 + (viewport - 6 - height) * (options.scrollTop / Math.max(1, options.scrollHeight - viewport))}px`;
+      thumb.style.display = fraction >= 1 ? 'none' : '';
+    };
+    options.addEventListener('scroll', updateThumb);
+    new ResizeObserver(updateThumb).observe(options);
+    updateThumb();
+  }
+</script>
+</body>
+</html>
