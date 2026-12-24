@@ -5,9 +5,9 @@ import QtQuick.Controls.Basic as Controls
 import QtQuick.Effects
 import qs.theme
 
-// A floating panel attached to `anchorItem`. It opens below the anchor with right edges
-// aligned, flips above when there is no room below, and `margins` keeps it
-// inside the window.
+// A floating panel attached to `anchorItem`. It opens below the anchor with
+// right edges aligned, flips above when there is no room below, and `margins`
+// keeps it inside the window.
 Controls.Popup {
     id: root
 

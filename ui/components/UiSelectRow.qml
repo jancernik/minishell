@@ -4,7 +4,6 @@ import QtQuick
 import QtQuick.Controls.Basic as Controls
 import qs.theme
 
-// A row that selects one option and shows a check mark while selected.
 Controls.RadioButton {
     id: root
 

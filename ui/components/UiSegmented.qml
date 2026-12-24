@@ -5,8 +5,8 @@ import QtQuick.Controls.Basic as Controls
 import qs.theme
 
 // A single choice among a few short options. `model` holds strings or
-// { label, value, icon } objects, and an icon is drawn before its label. Left and
-// Right move the selection.
+// { label, value, icon } objects, and an icon is drawn before its label. Left
+// and Right move the selection.
 Item {
     id: root
 

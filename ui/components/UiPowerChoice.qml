@@ -4,7 +4,6 @@ import QtQuick
 import QtQuick.Controls.Basic as Controls
 import qs.theme
 
-// A large tile for a power action. `destructive` draws it in the danger color.
 Controls.Button {
     id: root
 

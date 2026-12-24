@@ -100,6 +100,34 @@ TestCase {
         compare(LevelGraph.areaPath([], 20), "");
     }
 
+    function test_coordinatesMeasureFromTheRangeStart() {
+        const point = {
+            t: 15,
+            v: 60
+        };
+        const range = {
+            from: 10,
+            to: 20
+        };
+        const levels = {
+            minimum: 20,
+            maximum: 100
+        };
+        const plot = {
+            width: 100,
+            height: 42,
+            inset: 1
+        };
+        compare(LevelGraph.coordinates([point], range, levels, plot), [
+            {
+                x: 50,
+                y: 21
+            }
+        ]);
+        range.to = 10;
+        compare(LevelGraph.coordinates([point], range, levels, plot)[0].x, 0);
+    }
+
     function test_bandsClipToRange() {
         const spans = LevelGraph.bandSpans([
             {

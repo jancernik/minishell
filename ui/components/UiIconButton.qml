@@ -3,8 +3,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import qs.theme
 
-// An icon-only button. `compact` is for inline actions next to text, such as a reset button
-// beside a row title. A changed `iconName` crossfades.
+// An icon-only button. `compact` is for inline actions next to text, such as a
+// reset button beside a row title. A changed `iconName` crossfades.
 UiButton {
     id: root
 

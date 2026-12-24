@@ -4,7 +4,6 @@ import QtQuick
 import QtQuick.Controls.Basic as Controls
 import qs.theme
 
-// A drop-down choice in the shared field style.
 Controls.ComboBox {
     id: root
 

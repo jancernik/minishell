@@ -3,7 +3,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import qs.theme
 
-// A progress bar, or a moving indeterminate one with `indeterminate`.
 Item {
     id: root
 

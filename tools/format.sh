@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Formats QML, JavaScript and shell sources in place.
 # With --check, lists files that are not formatted or have lines longer than
-# MAX_LINE_LENGTH, and exits non-zero without changing anything.
+# max_line_length, and exits non-zero without changing anything.
 set -euo pipefail
 
 repo_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"

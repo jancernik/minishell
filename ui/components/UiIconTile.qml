@@ -3,7 +3,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import qs.theme
 
-// The square tile behind a row's icon.
 Rectangle {
     id: root
 
