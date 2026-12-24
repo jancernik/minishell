@@ -1,0 +1,216 @@
+# minishell architecture
+
+How the shell is put together: the windows it maps, how they render, and the liquid presentation layer drawn into them. The user guide is the [README](../README.md); checks, tests and tools are in [development.md](development.md).
+
+## Windows and layers
+
+Every visible part of the shell is a Wayland surface of its own, created through the layer-shell protocol. Hyprland stacks layer surfaces in four layers around ordinary windows: `background`, `bottom`, then the application windows, then `top` and `overlay`. Each Quickshell `PanelWindow` is one such surface, and each is also a separate Qt Quick window with its own render thread and graphics resources. On each monitor the shell maps:
+
+| surface | layer | size | mapped |
+| --- | --- | --- | --- |
+| bar strut (`minishell-bar-strut`) | bottom | full width, 1 px | always; reserves the bar's height |
+| chrome (`minishell-chrome`) | top, or overlay while the bar peeks | full screen | always; bar, drawers, notifications |
+| two corner strips (`minishell-screen-corner`) | overlay | full width, 64 px, top and bottom | always; a corner mask at each end |
+| OSD (`minishell-osd`) | overlay | full screen | while a readout shows |
+| modal host (`minishell-modal`) | overlay | full screen | while a modal is open |
+
+The settings window is an ordinary window. A hidden surface releases its graphics device, so the OSD and modal hosts cost nothing while idle. Every mapped surface costs a render thread and graphics resources whatever its size, so the two corners of an edge share one strip, transparent and click-through between them.
+
+The corner masks sit on the overlay layer so that the display looks rounded even over fullscreen games. Hyprland can hand a fullscreen game's frames straight to the display ("direct scanout") and let it tear for lower latency only when nothing is drawn above it, so any overlay surface, the corners included, rules both out on that monitor. Hyprland reports the reason in `hyprctl monitors -j` (`directScanoutBlockedBy`, `tearingBlockedBy`). While both are off in Hyprland's configuration, the corners cost nothing extra; with them on, the trade is a compositing pass per frame, well under a millisecond on a desktop GPU, against rounded corners over games.
+
+### Layer details
+
+The chrome surface covers the whole screen on the layer-shell `top` layer, reserves no space, and has an input region covering only its shapes, so every pointer event that misses a surface passes through. Fullscreen windows may cover it, except while the bar peeks; the surface then moves to the `overlay` layer. The passive OSD has its own `overlay` layer surface with an empty input region, so it remains visible over fullscreen windows without bringing the bar along. It is unmapped when idle; the chrome surface yields one shape slot while it is shown to keep the per-monitor budget at eight.
+
+The bar's height is reserved by a separate one-pixel strut on the `bottom` layer. Its surface size never changes, so adjusting the bar height moves the reservation without resizing a layer surface.
+
+The corner strips use the `overlay` layer, reserve no space, and have empty input regions. Hyprland therefore keeps them above ordinary fullscreen windows while pointer input passes through them.
+
+Each surface sets a stable namespace for window rules: `minishell-chrome` for the chrome surface, `minishell-osd` for the passive overlay, `minishell-modal` for the modal overlay, `minishell-bar-strut` for the strut, and `minishell-screen-corner` for the corner strips. The shell blurs the modal backdrop itself, so a Hyprland layer blur rule on `minishell-modal` is not needed; its blur cannot fade out. The modal overlays are unmapped when idle, unless `backdropBlur` is on with the Vulkan backend.
+
+## Rendering
+
+Qt Quick draws through a graphics backend (Qt's RHI): OpenGL or Vulkan on Linux. Two properties of NVIDIA's driver decide the choice.
+
+- With OpenGL, Qt finds no threaded OpenGL support on NVIDIA and falls back to its basic render loop, which advances animations on a 16 ms timer: about 60fps on a 144 Hz display. `QSG_RENDER_LOOP=threaded` overrides that and gives each window a render thread synced to the display.
+- With Vulkan, Qt creates a Vulkan device per window, and each costs about 69 MiB of video memory, 40 MiB of pinned system memory and 90 MiB of resident memory, whatever the window's size. The 21 surfaces this shell keeps mapped on three monitors came to 1.7 GiB of video memory.
+
+Measured on three 2560 × 1440, 144 Hz monitors with an RTX 4070 Ti (details in [performance.md](performance.md)):
+
+| | video memory | resident memory | drawer animation | CPU per drawer open and close |
+| --- | --- | --- | --- | --- |
+| Vulkan | 1735 MiB | 2106 MiB | 145fps, p95 frame 7.2 ms | 0.31 s |
+| OpenGL, threaded loop | 436 MiB | 963 MiB | 145fps, p95 frame 7.1 ms | 0.31 s |
+
+The shell therefore defaults to OpenGL with the threaded loop. With the idle modal hosts unmapped as well, it settles at about 290 MiB of video memory and 830 MiB resident. Qt enables subpixel text antialiasing by default only on Vulkan, so `QSG_DISTANCEFIELD_ANTIALIASING=subpixel` keeps text identical; screenshots of both backends match pixel for pixel in the bar, the corners and the text. The gradient fills' dither noise mirrors vertically between the backends, a pattern of one-level differences that cannot be seen.
+
+Two workarounds apply only to Vulkan on NVIDIA. Releasing a screen capture imported as a dmabuf can stall a Vulkan shell for over ten seconds, so set `QS_DISABLE_DMABUF=1` with Vulkan; OpenGL keeps dmabufs and their copy-free captures. Unmapping windows that drew the backdrop blur stalls Qt's Vulkan renderer for seconds, so with Vulkan the blurring modal hosts stay mapped while idle; OpenGL unmaps them.
+
+Qt Quick redraws a whole window whenever anything in it changes, and the chrome window covers the screen, so each frame of a drawer animation repaints the monitor's liquid field and Hyprland recomposites it. Between animations nothing redraws: the idle shell uses no GPU time.
+
+## Monitors
+
+Each `Variants` delegate is created for one screen, and its surfaces keep that screen's name as `monitorName`. `LiquidRegistry` routes requests by it. When a monitor goes away, Qt moves its windows onto another screen until Quickshell destroys them; routing by the window's current screen would then send that screen's requests to the dying surfaces. `tests/run-live.py --hotplug` adds, removes and flaps a headless output to check this.
+
+## Liquid chrome
+
+Every shell surface is drawn into one signed distance field per monitor instead of as separate rectangles. Each surface is a rounded rectangle; neighbours are combined with a circular smooth union, so they fuse into a single body when they come within the fusion radius and separate cleanly when they move apart.
+
+The smooth union is the circular one, not a polynomial. For two surfaces meeting at a right angle its zero set solves `(k - a)^2 + (k - b)^2 = k^2`, a circle of radius `k` centred `k` from each surface and tangent to both. So the join radius **is** the fillet radius in pixels, directly comparable with any drawn corner radius. A polynomial smooth minimum has no such radius to match, which is why this one is worth the extra `length()`.
+
+Three settings give the resting curves:
+
+| setting | what it shapes |
+| --- | --- |
+| `corners.radius` | the display's corners: the masks, where the field is clipped, and the bar's corners against the side edges |
+| `liquid.surfaceRadius` | a surface's own free corners, the ones that touch nothing |
+| `liquid.morphRadius` | every contact: surface to surface, surface to bar, surface to screen edge |
+
+Rounding a corner and joining it to something are competing treatments, so the corners on an attached or held side are square and only the free ones are round.
+
+The outline lives in `shaders/outline.glsl`, which `liquid.frag` paints and `bar-mask.frag` cuts out of the bar. `ShaderEffect` cannot bind array uniforms, so each of the eight shapes has three named `vec4` uniforms: its box, its corner radii and its joins. The joins hold the radius to other shapes, the radius to the screen edges beside it, its pull on the bar's edge, and what it is attached to.
+
+A panel is joined to the bar, or to the edge it hangs from, before the pair is joined to the edges beside it. That order is load bearing: joining each of them separately and taking the nearest leaves a crease where the three meet in a corner. The bar is measured at every pixel, because the joins of its panels reach further than its own and would otherwise be cut off below it.
+
+### Panel motion
+
+`liquid/PanelMotion.js` holds how every panel moves, and nothing else does. It works in distances from the attached edge (`start` and `end` along it, `travel` away from it), so the same code serves all four edges, and it is plain JavaScript, so `tests/tst_panelmotion.qml` can run it frame by frame.
+
+- `aim` sends the panel to its open size or back to its trigger on springs, keeping any speed it has. `resize` takes an open panel to another size on the controls' layout curve, in step with content that changes with it.
+- `outline` derives every radius from the visible depth. Opening, closing and reversing therefore pass through the same shapes, and no rule takes over from another on the way.
+- The sides lead and the depth follows. A join adds depth to a panel shallower than its radius, so the panel's own edge is set back by that much and exactly `depth` shows.
+- The content level follows the width, not a clock. The pull on the bar's edge follows the panel's speed on a slower spring.
+
+`LiquidContainer` steps one state object per panel from a `FrameAnimation` and writes each property once per frame. The state is changed in place, because objects created every frame slow the frames after them. `shell.qml` also sets `QV4_GC_TIMELIMIT=0`: Qt's incremental collector falls behind during steady animation, and an open and close cost up to twice as much after some twenty repeats.
+
+### Presentation foundation
+
+`LiquidContainer` adds lifecycle, stable content sizing, motion, and input policy to a `LiquidShape`. `LiquidDrawer` places it on a screen edge or the bar and bleeds its frame through every display edge it touches.
+
+A drawer is a persistent feature surface. It grows out of its edge over content that is already at its final place, and stays open until the user closes it. Independent drawers can stay open together.
+
+A drawer is one declaration inside the per-monitor `ChromeWindow`:
+
+```qml
+LiquidDrawer {
+    presentationId: "notifications"
+    edge: LiquidDrawer.Edge.Right
+    alignment: Qt.AlignTop
+    open: NotificationsState.open
+    contentWidth: 320
+    contentHeight: 480
+
+    NotificationsView {
+        anchors.fill: parent
+    }
+}
+```
+
+The surface's `contactY` is the lower edge of its bar. A top drawer hangs from it, a side drawer aligned to the top starts below it, and both join the bar without setting anything. With a transparent bar background it is `0`: a top drawer then hangs from the screen edge and covers the bar controls beneath it, while the reserved bar height stays the same. A solid bar stays above every shape, so its controls stay visible and clickable.
+
+`emergeFrom` is the position along the edge the panel comes from, such as the icon that opened it, and `emergeWidth` how wide it is there. Without `emergeFrom` it comes from its middle, or from the side it is held by. A side that touches a screen edge or the bar never moves.
+
+`open` is requested state. `phase` reports `Closed`, `Preparing`, `Opening`, `Open`, `Switching`, or `Closing`; `presented`, `transitioning`, and `interactive` expose the corresponding visual state. Content takes pointer input only while `acceptsContentInput` holds: from the moment it is readable, since it is at its final place from the start, and while an open frame resizes. A drawer group also waits for a slide between panes to end. Until then an invisible shield swallows the input, so controls keep their enabled look while the frame moves. `show()`, `hide()`, and `toggle()` provide an imperative API when `open` is not bound to external state. For a bound `open`, update that state instead; assigning through the methods replaces the binding. `visible` is owned by the container so an ordinary closing shape remains mounted until its animation finishes.
+
+### Linked drawers
+
+`LiquidDrawerGroup` is one edge-attached presentation with several `LiquidDrawerPane` views. Switching panes keeps its painted frame open and morphs it to the selected pane's size; unrelated drawers and other groups remain independent. It uses one shader and input slot regardless of how many panes it contains.
+
+```qml
+LiquidDrawerGroup {
+    id: menu
+    presentationId: "menu"
+    edge: LiquidDrawer.Edge.Top
+    alignment: Qt.AlignRight
+
+    LiquidDrawerPane {
+        paneId: "activity"
+        paneWidth: 280
+        paneHeight: 200
+        ActivityView { anchors.fill: parent }
+    }
+    LiquidDrawerPane {
+        paneId: "devices"
+        implicitWidth: 360
+        implicitHeight: 240
+        DevicesView { anchors.fill: parent }
+    }
+}
+// From a header control: menu.showPane("devices", triggerCenterX)
+```
+
+`showPane(id, triggerX, transition?)` selects and opens; `selectedPaneId` is also bindable for externally owned state. `activePaneId` reports the displayed view and `contentSwitching` reports its content transition. Each pane has a unique `paneId`. Positive `paneWidth` and `paneHeight` request explicit dimensions; otherwise that pane's implicit dimensions are used, with the usual fallback and monitor bounds. The selected pane can resize while open; a pane that animates its own size moves the frame with it frame by frame, and other size changes ease the frame. If no ID is selected, `show()` opens the first pane. Invalid selections do not replace the displayed pane; duplicate IDs warn and the first wins. Imperative selection assigns `selectedPaneId`, so update external state instead when it is bound.
+
+`contentTransition` defaults to `LiquidDrawerGroup.ContentTransition.Slide`, a short slide with a crossfade. `Fade` crossfades in place, and either can be passed as the third `showPane()` argument for one selection. For `Slide`, the old and new trigger X positions, supplied to `showPane()` or bound via each pane's optional `triggerPosition`, determine direction; declaration order is the fallback. Each pane carries its own motion, so any number can be on their way out, and one that is called back returns from where it is. The drawer resizes in the same time as the slide. The group has no dismissal policy; a hover-triggered menu can use `pointerInside` to keep it open. Setting `duration` to zero disables both motions.
+
+### Modal drawers
+
+`LiquidModalSurface` is a per-monitor overlay-layer host for ordinary `LiquidDrawer` or `LiquidDrawerGroup` declarations. It has its own liquid field, so modal shapes do not fuse with the bar in the chrome window. Opening a modal drawer shows the backdrop and captures outside clicks on **every monitor**, keeping the display corner masks above the backdrop; the drawer stays edge-attached on its own monitor. The host has `backdropColor`, `backdropOpacity`, `backdropBlur`, and `dismissOnOutsideClick` (default `true`) properties. Global `liquid.backdropColor`, `liquid.backdropOpacity`, `liquid.backdropBlur`, and `liquid.backdropBlurRadius` settings provide their defaults; the host also has `backdropBlurRadius`. A zero-opacity backdrop still captures outside input.
+
+With `backdropBlur`, each host captures one still frame of its monitor when a modal opens and blurs it under the backdrop. `LiquidBackdropBlur` runs a two-pass Gaussian shader at half resolution, so the radius grows from zero without blending in the sharp frame. The frame replaces the screen at once, and only the blur and the dimming animate, together, on the drawer motion curve. They take the active drawer's duration unless `liquid.backdropCustomDuration` is on; then `liquid.backdropDuration` sets it. Hosts can also set `backdropDuration` directly. On close they ease out over the frame, which then gives way to the live screen in one step. Content stays hidden until the capture arrives, so the frame never contains the modal itself; a capture that fails within 250 ms leaves the plain backdrop. Because the frame is still, content behind an open modal does not update until it closes.
+
+```qml
+Variants {
+    model: Quickshell.screens
+
+    LiquidModalSurface {
+        dismissOnOutsideClick: true
+
+        LiquidDrawer {
+            presentationId: "power"
+            edge: LiquidDrawer.Edge.Right
+            contentWidth: 340
+            contentHeight: 240
+            PowerView { anchors.fill: parent }
+        }
+    }
+}
+// Open via LiquidRegistry.show("power", monitorName).
+```
+
+The overlay hosts map while any modal drawer is requested or presented, and unmap shortly after the last one closes. With `backdropBlur` on the Vulkan backend, they stay mapped while idle, transparent and click-through: with several monitors, unmapping windows that drew the blur stalls Qt's Vulkan renderer for several seconds. The host with a drawer takes keyboard focus. It takes it exclusively for 100 ms and then holds it on demand, because Hyprland withholds pointer input from every other surface while a layer holds exclusive focus; outside clicks on the other monitors would otherwise never arrive. Escape closes all active modal drawers. An outside click closes click-away modal drawers; persistent modals remain open. Outside clicks are consumed even when dismissal is disabled or the backdrop is invisible. Other drawers underneath keep their state. Use the host's `showPresentation(drawer)` or `LiquidRegistry.show(id, monitorName)` when coordinating multiple modal drawers; one at a time is presented per monitor. A non-modal drawer remains click-through outside its own frame and cannot both observe and forward the same Wayland click, so click-away dismissal with same-click pass-through is not supported.
+
+### Sizing and overflow
+
+Positive `contentWidth` and `contentHeight` values are deterministic. `-1` opts an axis into implicit measurement before reveal; measurements include all direct content children and their offsets. An unusable size logs a warning and uses the container fallback. `followImplicitSize` is opt-in because stable sizes avoid accidental motion when content changes. Drawer content stays within its monitor even when an inset or offset exceeds the available space; opening waits for a nonzero scene size.
+
+Content is laid out at its resolved final size and place, and `LiquidContentMask` cuts it to the frame while the panel moves. A drawer's frame extends beyond the screen edges it touches while `contentRect` remains entirely visible.
+
+`liquid.motionDuration` sets the pace of the panel springs, and zero disables transition motion. Resizes and pane switches take the controls' layout duration, or less if this is shorter. Each presentation's `duration` property defaults to it and can be overridden locally.
+
+### Input and monitors
+
+Presentations take input through a rectangular region clipped to their current on-screen frame; rounded transparent corners are not pixel-masked. Presentation state belongs to each monitor. Local controls open the drawer in their own `ChromeWindow`; registry calls without an explicit screen target Hyprland's focused monitor instead of mirroring state onto every display. Presentation IDs must be unique per monitor; duplicates warn and the first declaration is routed.
+
+Closed declarations do not consume shader or input slots. Each field supports at most eight concurrently painted shapes because its shader uniforms are statically declared. Across the chrome and modal fields, at most eight painted shapes and eight input regions are budgeted per monitor. An active modal reserves one of each; the chrome capacity drops to seven and any omitted shapes are logged. Input-only shapes such as a transparent bar consume an input slot but not a painted slot. Shapes omitted from painting never receive input.
+
+### The display outline
+
+`theme/ScreenShape.qml` is the display's outline. The corner masks fill its complement and the field clips to it, so the two cannot disagree, and any surface reaching a corner takes that radius. The display is always rounded; there is no square case to carry.
+
+The field is clipped a little **past** the outline, by `fieldBleed`. The masks and the field antialias the same arc separately, and two complementary alpha ramps do not add up to full coverage: at a half covered pixel a quarter of the background still shows through, which draws a hairline along every corner. Growing the field under the opaque masks removes it. The bleed offsets the whole boundary rather than shrinking the radius, because a smaller radius converges on the same arc at its ends, where it meets the straight edges, and leaves the seam there.
+
+Surfaces also fuse with the screen edges without any visible frame. An edge takes part in the field twice and draws nothing of its own:
+
+- the region outside the display joins the smooth union, so a surface reaching an edge grows a concave fillet into it, while that region's own body stays off screen;
+- the display outline then clips the result, so chrome never spills into a corner.
+
+Both use the same rectangle, and that is load bearing. A fillet against the edge region is an arc tangent to that region's boundary; because the clip cuts at the same place, the arc is still tangent at the last pixel kept, and the join meets the edge smoothly. Insetting or inflating either rectangle cuts the arc short of its tangent point and the join breaks into a visible kink: two pixels of inflation leaves the curve meeting the edge about 20 degrees off tangent at a fusion radius of 32.
+
+This is why no border element is needed to animate against. The bar's top corners come from the outline clip, and its lower corners are its own join to the side edges at the display's corner radius.
+
+### Parts
+
+| file in `liquid/` | role |
+| --- | --- |
+| `PanelMotion.js` | how a panel moves and what outline it has, for every edge |
+| `LiquidGeometry.js` | placement on an edge, as pure functions |
+| `LiquidShape.qml` | one painted rectangle with its joins |
+| `LiquidContainer.qml` | a panel's lifecycle, content size, motion clock and input |
+| `LiquidDrawer.qml` | placement on a screen edge or the bar |
+| `LiquidDrawerGroup.qml`, `LiquidDrawerPane.qml` | linked views in one drawer, and the slide between them |
+| `LiquidContentMask.qml` | cuts moving content to its frame |
+| `LiquidCanvas.qml` | paints the field |
+| `LiquidSurface.qml` | ties painting, input and stacking together per monitor |
+| `LiquidModalSurface.qml` | hosts modal drawers in an overlay field of their own |
+| `LiquidBarMask.qml` | hides bar controls under shapes that cover a transparent bar |
