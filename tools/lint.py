@@ -8,8 +8,9 @@ shell. Tests are linted against the stub modules in tests/imports.
 
 Several installed Quickshell submodules omit `depends Quickshell` from their
 qmldir although their types derive from core types, which leaves those types
-unresolved. The lint run puts corrected copies of those qmldir files first on
-the import path.
+unresolved. qmllint also reports a module that only re-exports others, such as
+Quickshell.Hyprland, as a failed import. The lint run puts corrected copies of
+those modules first on the import path.
 
 Any finding, including infos, fails the run. Settings come from .qmllint.ini.
 """
@@ -73,12 +74,14 @@ def build_module_tree(target):
 
 
 def build_quickshell_overlay(target):
-    """Copy Quickshell submodules whose qmldir lacks `depends Quickshell`, adding it."""
+    """Copy the Quickshell submodules that qmllint cannot import as installed, corrected."""
     installed = QT_QML / "Quickshell"
     for qmldir in installed.rglob("qmldir"):
         module_dir = qmldir.parent
         lines = qmldir.read_text(encoding="utf-8").splitlines()
-        if module_dir == installed or "depends Quickshell" in lines:
+        types = "".join(path.read_text(encoding="utf-8") for path in module_dir.glob("*.qmltypes"))
+        re_exports_only = "Component {" not in types
+        if module_dir == installed or ("depends Quickshell" in lines and not re_exports_only):
             continue
         overlay = target / module_dir.relative_to(QT_QML)
         overlay.mkdir(parents=True, exist_ok=True)
@@ -87,7 +90,12 @@ def build_quickshell_overlay(target):
                 (overlay / entry.name).symlink_to(entry)
         # `prefer` redirects to compiled-in resources that tooling cannot read.
         kept = [line for line in lines if not line.startswith("prefer ")]
-        (overlay / "qmldir").write_text("\n".join([*kept, "depends Quickshell"]) + "\n", encoding="utf-8")
+        if "depends Quickshell" not in kept:
+            kept.append("depends Quickshell")
+        if re_exports_only:
+            (overlay / "Placeholder.qml").write_text("import QtQml\nQtObject {}\n", encoding="utf-8")
+            kept.append("Placeholder 1.0 Placeholder.qml")
+        (overlay / "qmldir").write_text("\n".join(kept) + "\n", encoding="utf-8")
 
 
 def run_qmllint(qmllint, files, imports, report):
