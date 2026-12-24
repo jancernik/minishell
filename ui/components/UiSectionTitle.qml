@@ -34,7 +34,6 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         tokens: root.tokens
         variant: root.heading ? "heading" : "section"
-        textFormat: Text.PlainText
         text: root.title
     }
 
@@ -49,7 +48,6 @@ Item {
             tokens: root.tokens
             variant: "detail"
             wrapMode: Text.NoWrap
-            textFormat: Text.PlainText
             text: root.meta
         }
         // Items given to the title, before the chevron, so chevrons line up.

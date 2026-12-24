@@ -7,6 +7,7 @@ import QtTest
 import qs.services
 import qs.theme
 import "../ui/components" as UI
+import "../ui/components/ColorFormat.js" as ColorFormat
 
 TestCase {
     id: testCase
@@ -1087,6 +1088,34 @@ TestCase {
 
     // The TestCase root is not visible under qmltestrunner, so pointer checks
     // use cardWindow and keyboard-only checks use the test scene.
+    Component {
+        id: textComponent
+
+        UI.UiText {}
+    }
+
+    function test_textShowsMarkupLiterally() {
+        const label = createTemporaryObject(textComponent, cardWindow.contentItem, {
+            text: "<b>Cafe</b>"
+        });
+        const plain = createTemporaryObject(textComponent, cardWindow.contentItem, {
+            text: "Cafe"
+        });
+        verify(label.implicitWidth > plain.implicitWidth + 20);
+    }
+
+    function test_colorTextNormalizes() {
+        compare(ColorFormat.normalize(" #0F8 "), "#00ff88");
+        compare(ColorFormat.normalize("112233"), "#112233");
+        compare(ColorFormat.normalize("#80A0B0C0"), "#80a0b0c0");
+        compare(ColorFormat.normalize("#00ff1122"), "#00ff1122");
+        compare(ColorFormat.normalize("#ffA0B0C0"), "#a0b0c0");
+        for (const text of ["", "#", "#12", "#1234", "#1122334", "#112233445", "#gg0000", "red"])
+            compare(ColorFormat.normalize(text), "", text);
+        compare(ColorFormat.format(Qt.rgba(1, 0, 0.5, 1)), "#ff0080");
+        compare(ColorFormat.format(Qt.rgba(1, 0, 0.5, 0.5)), "#80ff0080");
+    }
+
     function test_tokensScopeColors() {
         const neutral = createTemporaryObject(settingsButtonComponent, cardWindow.contentItem);
         const label = createTemporaryObject(settingsTextComponent, cardWindow.contentItem);

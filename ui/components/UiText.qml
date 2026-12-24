@@ -4,7 +4,8 @@ import QtQuick
 import qs.theme
 
 // Text in one of the shared styles, set by `variant`: heading, title, body,
-// detail, section or value. Only detail text wraps.
+// detail, section or value. Only detail text wraps. Text is plain by default,
+// because names of networks, devices and apps may contain markup.
 Text {
     id: root
 
@@ -20,6 +21,7 @@ Text {
     font.features: variant === "value" ? ({
             "tnum": 1
         }) : ({})
+    textFormat: Text.PlainText
     wrapMode: variant === "detail" ? Text.Wrap : Text.NoWrap
     elide: variant === "detail" ? Text.ElideNone : Text.ElideRight
 }

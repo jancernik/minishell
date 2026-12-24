@@ -217,7 +217,6 @@ Item {
                         color: root.tokens.quiet
                         wrapMode: Text.NoWrap
                         elide: Text.ElideRight
-                        textFormat: Text.PlainText
                         text: root.metaText
                     }
                     UiText {
@@ -226,7 +225,6 @@ Item {
                         width: parent.width
                         tokens: root.tokens
                         variant: "title"
-                        textFormat: Text.PlainText
                         wrapMode: Text.Wrap
                         maximumLineCount: root.expanded ? 6 : 2
                         elide: Text.ElideRight
@@ -265,7 +263,6 @@ Item {
                         visible: false
                         tokens: root.tokens
                         variant: "title"
-                        textFormat: Text.PlainText
                         wrapMode: Text.Wrap
                         maximumLineCount: 2
                         elide: Text.ElideRight
