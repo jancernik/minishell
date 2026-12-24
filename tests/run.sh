@@ -16,3 +16,4 @@ python3 -m json.tool "$repo_dir/config/schema.json" >/dev/null
 QML_XHR_ALLOW_FILE_READ=1 QT_QPA_PLATFORM=offscreen "$runner" \
     -input "$repo_dir/tests" \
     -import "$repo_dir/tests/imports"
+"$repo_dir/tests/check-shaders.sh"
