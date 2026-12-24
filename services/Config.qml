@@ -65,11 +65,6 @@ Singleton {
 
     readonly property string errorMessage: configError || saveError || schemaError
     readonly property bool canEdit: schemaReady && directoryReady && configReady && configValid && configError === ""
-    // An invalid config blocks saving until a load succeeds. A queued save resumes then.
-    onConfigValidChanged: {
-        if (root.configValid && (root.dirty || root.saveQueued))
-            saveTimer.restart();
-    }
 
     function beginValueApplication(): void {
         root.applyingValues = true;
@@ -330,8 +325,8 @@ Singleton {
     }
 
     function flushSave(): void {
-        // A queued save resumes when the directory is created, the config
-        // becomes valid again, or the current write succeeds.
+        // A queued save resumes when the directory is created or the current
+        // write succeeds. Loading a valid file drops it, so the file wins.
         if (!root.directoryReady || !root.configValid || root.saving) {
             root.saveQueued = true;
             return;

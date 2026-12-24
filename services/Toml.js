@@ -1,7 +1,7 @@
 .pragma library
 
 // Reads and writes the part of TOML the config file uses: tables, dotted and
-// quoted keys, strings, integers, floats, booleans and arrays. Multiline strings,
+// quoted keys, strings, integers, floats, booleans and arrays. Multiline values,
 // inline tables, array tables and dates fail with the line number.
 
 const escapeValues = {

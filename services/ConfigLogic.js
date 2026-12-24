@@ -100,17 +100,7 @@ function remove(object, path) {
     }
 }
 
-// The value at `parts` of `object`, or null.
-function lookupParts(object, parts) {
-    let cursor = object;
-    for (const part of parts) {
-        if (!isTable(cursor) || !Object.prototype.hasOwnProperty.call(cursor, part))
-            return null;
-        cursor = cursor[part];
-    }
-    return cursor;
-}
-
+// Appends the path of every table in `object` to `output`, each before the tables inside it.
 function collectTablePaths(object, prefix, output) {
     for (const key of Object.keys(object).sort()) {
         if (!isTable(object[key]))
@@ -546,42 +536,25 @@ function serializedDocument(overrides, settings, categories, version) {
 
     const settingsByTable = {};
     const orderedTablePaths = [];
-    const seenTables = {};
     for (const setting of settings) {
         const parts = setting.path.split(".");
         const tablePath = parts.slice(0, -1);
         const identifier = JSON.stringify(tablePath);
-        if (!settingsByTable[identifier])
+        if (!settingsByTable[identifier]) {
             settingsByTable[identifier] = [];
-        settingsByTable[identifier].push(setting);
-        if (!seenTables[identifier]) {
-            seenTables[identifier] = true;
             orderedTablePaths.push(tablePath);
         }
+        settingsByTable[identifier].push(setting);
     }
 
     const discoveredPaths = [];
     collectTablePaths(document, [], discoveredPaths);
-    discoveredPaths.sort((left, right) => {
-        const leftName = JSON.stringify(left);
-        const rightName = JSON.stringify(right);
-        return leftName < rightName ? -1 : leftName > rightName ? 1 : 0;
-    });
-    for (const tablePath of discoveredPaths) {
-        const identifier = JSON.stringify(tablePath);
-        if (!seenTables[identifier]) {
-            seenTables[identifier] = true;
+    for (const tablePath of discoveredPaths)
+        if (!settingsByTable[JSON.stringify(tablePath)])
             orderedTablePaths.push(tablePath);
-        }
-    }
 
     for (const tablePath of orderedTablePaths) {
-        if (tablePath.length === 0)
-            continue;
-        const table = lookupParts(document, tablePath);
-        if (!isTable(table))
-            continue;
-
+        const table = tablePath.reduce((cursor, part) => cursor[part], document);
         lines.push("");
         if (tablePath.length === 1) {
             const category = categories.find(entry => entry.id === tablePath[0]);
