@@ -12,6 +12,7 @@ if [[ -z "$runner" || ! -x "$runner" ]]; then
 fi
 
 python3 -m json.tool "$repo_dir/config/schema.json" >/dev/null
+python3 "$repo_dir/tests/check-ui-schema.py"
 # Tests read config/schema.json through XMLHttpRequest.
 QML_XHR_ALLOW_FILE_READ=1 QT_QPA_PLATFORM=offscreen "$runner" \
     -input "$repo_dir/tests" \
