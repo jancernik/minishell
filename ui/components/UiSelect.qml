@@ -132,6 +132,7 @@ Controls.ComboBox {
         width: root.width
         gap: 4
         padding: 4
+        focus: false
         closePolicy: Controls.Popup.CloseOnEscape | Controls.Popup.CloseOnPressOutsideParent
         implicitHeight: popupBody.implicitHeight + topPadding + bottomPadding
 

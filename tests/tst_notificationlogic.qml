@@ -337,6 +337,36 @@ TestCase {
         compare(groups[1].entries.map(item => item.time), [2, 1]);
     }
 
+    function test_groupsFollowAGivenOrderAndLeaveOutTheRest() {
+        const entry = (key, app, time) => ({
+                    key,
+                    appName: app,
+                    time
+                });
+        const entries = [entry("c", "Mail", 3), entry("b", "Chat", 2), entry("a", "Chat", 1), entry("new", "Chat", 4)];
+        const groups = NotificationLogic.group(entries, ["a", "gone", "b", "c"]);
+        compare(groups.map(group => group.key), ["chat", "mail"]);
+        compare(groups[0].entries.map(item => item.key), ["a", "b"]);
+        compare(NotificationLogic.group(entries, []), []);
+    }
+
+    function test_fullStacksKeepCriticalAndAnsweredPopups() {
+        const popup = (name, urgency, replying) => ({
+                    name,
+                    urgency: urgency ?? NotificationLogic.Normal,
+                    replying: replying ?? false
+                });
+        const critical = name => popup(name, NotificationLogic.Critical);
+        const leaves = (popups, limit) => NotificationLogic.overflow(popups, limit).map(entry => entry.name);
+        compare(leaves([popup("c"), popup("b"), popup("a")], 3), []);
+        compare(leaves([popup("d"), popup("c"), popup("b"), popup("a")], 3), ["a"]);
+        compare(leaves([popup("d"), popup("c"), popup("b"), critical("a")], 3), ["b"]);
+        compare(leaves([popup("d"), popup("c"), popup("b"), popup("a", undefined, true)], 3), ["b"]);
+        compare(leaves([critical("d"), critical("c"), critical("b"), critical("a")], 3), ["a"]);
+        // The newest shows even in a stack full of critical ones.
+        compare(leaves([popup("e"), critical("c"), critical("b"), critical("a")], 3), []);
+    }
+
     function test_appWindowMatchesTheLastPartOfAClass() {
         const clients = [
             {

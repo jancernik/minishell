@@ -21,7 +21,7 @@ PanelWindow { // qmllint disable uncreatable-type
     property string surfaceNamespace: "minishell-chrome"
     property int surfaceLayer: WlrLayer.Top
     property int keyboardFocusMode: {
-        const wants = presentation => presentation.wantsKeyboardFocus && presentation.presented;
+        const wants = presentation => presentation.wantsKeyboardFocus && presentation.presented && presentation.open;
         const wanting = root.presentations.filter(wants);
         if (wanting.length === 0)
             return WlrKeyboardFocus.None;

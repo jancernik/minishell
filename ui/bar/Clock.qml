@@ -36,6 +36,7 @@ Text {
 
     TapHandler {
         enabled: root.interactive
+        margin: root.indicator ? 10 : 0
         onTapped: eventPoint => root.activated(eventPoint.device.type === PointerDevice.TouchScreen)
     }
 
@@ -61,9 +62,5 @@ Text {
         }
 
         UiPointerCursor {}
-
-        TapHandler {
-            onTapped: eventPoint => root.activated(eventPoint.device.type === PointerDevice.TouchScreen)
-        }
     }
 }

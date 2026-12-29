@@ -23,6 +23,28 @@ LiquidDrawer {
     readonly property bool contentSwitching: root._pages.some(pane => pane.moving)
     readonly property int slideDirection: root._slideDirection
     readonly property bool pointerInside: surfaceHover.hovered
+    // A text field in the open drawer has the keyboard. The drawer then stays
+    // open and keeps the keyboard, wherever the pointer goes.
+    readonly property bool typing: {
+        const item = root.Window.activeFocusItem;
+        return root.open && item instanceof TextInput && root.contains(item);
+    }
+
+    // Ends the typing and gives the keyboard back to the window below, while
+    // the drawer stays open.
+    function releaseKeyboard(): void {
+        root.forceActiveFocus();
+        root.wantsKeyboardFocus = false;
+        keyboardRelease.restart();
+    }
+
+    function contains(item: Item): bool {
+        for (let parent = item; parent; parent = parent.parent) {
+            if (parent === root)
+                return true;
+        }
+        return false;
+    }
 
     readonly property var _pages: {
         const isPane = child => child.isLiquidDrawerPane === true && child.paneId !== "";
@@ -179,6 +201,12 @@ LiquidDrawer {
         root._ready = true;
         root.warnDuplicatePanes();
         root.activateSelectedPane();
+    }
+
+    Timer {
+        id: keyboardRelease
+        interval: 100
+        onTriggered: root.wantsKeyboardFocus = true
     }
 
     HoverHandler {

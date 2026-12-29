@@ -139,7 +139,7 @@ def hotplug_checks(monitor_names, state):
 
     def routed(monitor):
         current = state("shell-osd", monitor)
-        return current.get("monitor") == monitor and current.get("surfacesOnMonitor") == 3
+        return current.get("monitor") == monitor and current.get("surfacesOnMonitor") == 4
 
     def settled():
         return all(routed(monitor) for monitor in monitor_names)

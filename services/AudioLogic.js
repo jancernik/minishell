@@ -14,9 +14,34 @@ function devices(nodes, isSink) {
     return nodes.filter(node => node && !node.isStream && node.audio && node.isSink === isSink).sort(compareDevices);
 }
 
-function label(node, nodes) {
+// A built-in card names its devices after its controller chip, as in "HD Audio
+// Controller Speaker" and "HD Audio Controller Digital Microphone". The words
+// such a device shares with another one in `all` say nothing, so they are left
+// out. Other devices start with a brand and keep their full name.
+function shortName(node, all) {
     const name = nameOf(node);
-    const matches = nodes.filter(candidate => nameOf(candidate) === name);
+    const builtIn = candidate => !["USB", "Bluetooth"].includes(connection(candidate));
+    if (!builtIn(node))
+        return name;
+    const words = name.split(" ");
+    let shared = 0;
+    for (const other of (all ?? []).filter(builtIn)) {
+        const theirs = nameOf(other).split(" ");
+        if (nameOf(other) === name)
+            continue;
+        let count = 0;
+        while (count < words.length - 1 && count < theirs.length - 1 && words[count] === theirs[count])
+            ++count;
+        shared = Math.max(shared, count);
+    }
+    return shared < 2 ? name : words.slice(shared).join(" ");
+}
+
+// The name of `node`, numbered when others in `nodes` have the same one. `all`
+// holds both outputs and inputs.
+function label(node, nodes, all) {
+    const name = shortName(node, all);
+    const matches = nodes.filter(candidate => shortName(candidate, all) === name);
     const index = matches.indexOf(node);
     return matches.length < 2 || index < 0 ? name : `${name} (${index + 1})`;
 }

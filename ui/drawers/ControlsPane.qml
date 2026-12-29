@@ -37,9 +37,32 @@ UiDrawerPage {
     // Asks for the power menu, which replaces the drawer.
     signal powerRequested
 
+    readonly property bool hasKeyboard: root.Window.active
+    property var _leaving: null
+
+    // Closes the drawer, then runs `action` once the drawer has given up the
+    // keyboard. A window that opens earlier does not get it: Hyprland returns
+    // it to the window that had it before the drawer.
     function leave(action: var): void {
+        root._leaving = action;
         root.dismissRequested();
-        action();
+        if (root.hasKeyboard)
+            leaveFallback.restart();
+        else
+            root.finishLeaving();
+    }
+
+    function finishLeaving(): void {
+        leaveFallback.stop();
+        const action = root._leaving;
+        root._leaving = null;
+        if (action)
+            action();
+    }
+
+    onHasKeyboardChanged: {
+        if (!root.hasKeyboard)
+            root.finishLeaving();
     }
 
     onActiveChanged: {
@@ -51,6 +74,13 @@ UiDrawerPage {
 
     implicitWidth: 380
     maximumHeight: 720
+
+    // Another panel or a popup can keep the keyboard on this surface.
+    Timer {
+        id: leaveFallback
+        interval: 300
+        onTriggered: root.finishLeaving()
+    }
 
     // One level slider; `monitor` is a connector or "all".
     component BrightnessRow: UiLevelRow {

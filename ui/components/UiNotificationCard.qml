@@ -30,6 +30,8 @@ Item {
     property int progress: -1
     property bool hasReply: false
     property string replyPlaceholder: ""
+    property alias replyText: replyField.text
+    readonly property bool replying: replyField.activeFocus
     property bool expanded: false
     // Cards wait behind this one.
     property bool stacked: false
@@ -41,7 +43,6 @@ Item {
 
     readonly property real textInset: UiMetrics.iconTileSize + 10
     readonly property bool expandable: summaryProbe.truncated || bodyProbe.truncated || root.expanded
-    readonly property real allButtonsWidth: closeButton.implicitWidth + chevronButton.implicitWidth
     readonly property real buttonsWidth: closeButton.implicitWidth + (root.expandable ? chevronButton.implicitWidth : 0)
     readonly property string metaText: {
         const parts = [root.critical ? "Critical" : "", root.showAppName ? root.appName : "", root.origin, root.age];
@@ -113,7 +114,49 @@ Item {
             anchors.fill: parent
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
-            onClicked: root.activated()
+            // A drag is not a click, wherever it ends.
+            property point pressedAt
+            onPressed: mouse => pressedAt = Qt.point(mouse.x, mouse.y)
+            onClicked: mouse => {
+                const moved = Math.max(Math.abs(mouse.x - pressedAt.x), Math.abs(mouse.y - pressedAt.y));
+                if (moved < Application.styleHints.startDragDistance)
+                    root.activated();
+            }
+        }
+
+        // Level with the first line, so the title and the text below keep the
+        // card's full width.
+        Row {
+            id: buttons
+
+            x: parent.width - width - 6
+            y: content.y + (metaLine.implicitHeight - height) / 2
+            z: 1
+
+            UiIconButton {
+                id: chevronButton
+                compact: true
+                variant: "quiet"
+                visible: root.expandable
+                iconName: "chevron"
+                rotation: root.expanded ? -90 : 90
+                accessibleLabel: root.expanded ? "Collapse notification" : "Expand notification"
+                onClicked: root.expanded = !root.expanded
+
+                Behavior on rotation {
+                    enabled: UiMetrics.animate
+
+                    UiNumberMotion {}
+                }
+            }
+            UiIconButton {
+                id: closeButton
+                compact: true
+                variant: "quiet"
+                iconName: "close"
+                accessibleLabel: "Dismiss notification"
+                onClicked: root.dismissed()
+            }
         }
 
         Column {
@@ -202,16 +245,18 @@ Item {
                     }
                 }
 
-                // Sized without the button row's layout, which waits until the
-                // card shows; a hidden card would wrap at the wrong width.
                 Column {
-                    width: parent.width - icon.width - root.buttonsWidth - 2 * parent.spacing
+                    id: texts
+
+                    width: parent.width - icon.width - parent.spacing
                     spacing: 2
 
                     UiText {
                         id: metaLine
 
-                        width: parent.width
+                        // Sized without the button row's layout, which waits
+                        // until the card shows.
+                        width: parent.width - root.buttonsWidth
                         tokens: root.tokens
                         variant: "detail"
                         color: root.tokens.quiet
@@ -254,12 +299,11 @@ Item {
                         }
                     }
 
-                    // Collapsed text measured beside both buttons, so showing
-                    // the chevron never changes whether the text fits.
+                    // The collapsed text, measured while the card is expanded.
                     UiText {
                         id: summaryProbe
 
-                        width: header.width - icon.width - root.allButtonsWidth - 2 * header.spacing
+                        width: parent.width
                         visible: false
                         tokens: root.tokens
                         variant: "title"
@@ -271,7 +315,7 @@ Item {
                     UiText {
                         id: bodyProbe
 
-                        width: summaryProbe.width
+                        width: parent.width
                         visible: false
                         tokens: root.tokens
                         variant: "body"
@@ -281,35 +325,6 @@ Item {
                         elide: Text.ElideRight
                         lineHeight: 1.15
                         text: root.body
-                    }
-                }
-
-                Row {
-                    id: buttons
-
-                    UiIconButton {
-                        id: chevronButton
-                        compact: true
-                        variant: "quiet"
-                        visible: root.expandable
-                        iconName: "chevron"
-                        rotation: root.expanded ? -90 : 90
-                        accessibleLabel: root.expanded ? "Collapse notification" : "Expand notification"
-                        onClicked: root.expanded = !root.expanded
-
-                        Behavior on rotation {
-                            enabled: UiMetrics.animate
-
-                            UiNumberMotion {}
-                        }
-                    }
-                    UiIconButton {
-                        id: closeButton
-                        compact: true
-                        variant: "quiet"
-                        iconName: "close"
-                        accessibleLabel: "Dismiss notification"
-                        onClicked: root.dismissed()
                     }
                 }
             }

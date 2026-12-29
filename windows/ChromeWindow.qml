@@ -25,15 +25,15 @@ LiquidSurface {
     readonly property bool barPeeking: root.barPeekRequested && (root.barHidden || root.barCovered)
     // Set while the bar is above windows, through the slide out after a peek.
     property bool barLifted: false
+    // Set from the end of a peek over a fullscreen window until that window is
+    // gone. Hyprland keeps showing a surface that came down from the overlay
+    // layer meanwhile, so the bar stays out of view on its own.
+    property bool barWithheld: false
     // Fraction of the bar and its edge corners moved above the screen.
     property real barSlide: 0
     readonly property bool barShown: root.barSlide < 1
     readonly property real barSlideOffset: -root.barSlide * (Theme.barHeight + ScreenShape.radius)
     property bool _barPeekHovered: false
-    // Set while a critical notification shows over a fullscreen window, until
-    // its drawer has closed. The bar stays out of view meanwhile.
-    property bool notificationLifted: false
-    readonly property bool barHeldDown: (root.notificationLifted || notificationReturn.running) && !root.barLifted
 
     // The peek ends: the pointer left the bar after entering it, or the bar
     // came into view on its own.
@@ -54,6 +54,13 @@ LiquidSurface {
         root.barSlide = target;
     }
 
+    // Quickshell sends a layer change with the next frame, and a covered
+    // surface may never get one. A surface mapped anew starts on its layer.
+    function remap(): void {
+        root.visible = false;
+        Qt.callLater(() => root.visible = true);
+    }
+
     function endRedundantPeek(): void {
         if (root.barPeekRequested && !root.barPeeking && HyprlandService.coverageKnown)
             root.barPeekEnded();
@@ -64,10 +71,11 @@ LiquidSurface {
     // there without animating.
     function syncBar(): void {
         if (root.barPeeking) {
-            barReturn.stop();
             if (!root.barLifted) {
-                if (root.barCovered)
+                if (root.barCovered) {
                     root.placeBar(1);
+                    root.remap();
+                }
                 root.barLifted = true;
             }
             root.slideBar(0);
@@ -84,23 +92,16 @@ LiquidSurface {
             root.slideBar(0);
             return;
         }
-        if (barReturn.running) {
-            if (root.barHidden) {
-                barReturn.stop();
-            } else if (!root.barCovered) {
-                barReturn.stop();
-                root.slideBar(0);
-            }
+        if (root.barCovered) {
+            root.placeBar(root.barHidden || root.barWithheld ? 1 : 0);
             return;
         }
-        if (root.barCovered)
-            root.placeBar(root.barHidden ? 1 : 0);
-        else
-            root.slideBar(root.barHidden ? 1 : 0);
+        root.barWithheld = false;
+        root.slideBar(root.barHidden ? 1 : 0);
     }
 
     // The overlay layer stays above fullscreen windows.
-    surfaceLayer: root.barLifted || root.notificationLifted ? WlrLayer.Overlay : WlrLayer.Top
+    surfaceLayer: root.barLifted ? WlrLayer.Overlay : WlrLayer.Top
     onBarPeekingChanged: {
         root._barPeekHovered = false;
         root.syncBar();
@@ -128,25 +129,12 @@ LiquidSurface {
         onFinished: {
             if (!root.barLifted || root.barPeeking || root.barSlide < 1)
                 return;
+            root.barWithheld = root.barCovered;
             root.barLifted = false;
-            if (!root.barHidden)
-                barReturn.restart();
         }
     }
 
-    // Hyprland still shows the surface briefly after it leaves the overlay
-    // layer, even over a fullscreen window, so the bar stays out of view
-    // until that has passed.
-    Timer {
-        id: barReturn
-        interval: 600
-        onTriggered: {
-            if (!root.barHidden)
-                root.placeBar(0);
-        }
-    }
-
-    contactY: Theme.barSolid && !root.barHeldDown ? Theme.barHeight : 0
+    contactY: Theme.barSolid ? Theme.barHeight : 0
     fullScreenInput: indicatorDrawers.capturesOutside || notificationDrawer.capturesOutside
     maxShapes: 8 - (LiquidRegistry.modalActiveFor(root.monitorName) ? 1 : 0) - (osdPresented ? 1 : 0)
     maxInputRegions: maxShapes
@@ -190,7 +178,7 @@ LiquidSurface {
         id: bar
 
         objectName: "bar"
-        visible: root.barShown && !root.barHeldDown
+        visible: root.barShown
         x: 0
         y: root.barSlideOffset
         // Drawers attach below a solid bar, so it stays above every shape and
@@ -276,31 +264,13 @@ LiquidSurface {
             if (centerOpen)
                 indicatorDrawers.hide();
         }
-        onOverFullscreenChanged: {
-            if (overFullscreen)
-                root.notificationLifted = true;
-        }
-        onClosed: {
-            if (!root.notificationLifted)
-                return;
-            root.notificationLifted = false;
-            notificationReturn.restart();
-        }
     }
 
-    // Hyprland still shows the surface briefly after it leaves the overlay
-    // layer, so the bar returns once that has passed.
-    Timer {
-        id: notificationReturn
-        interval: 600
-    }
-
-    // A tap or click outside a drawer opened by touch or from the keyboard
-    // closes it, and nothing else gets it. Moving the pointer hands a
-    // keyboard-opened drawer back to the pointer.
+    // A tap or click outside a drawer opened by touch or from the keyboard, or
+    // one with a text field in use, closes it, and nothing else gets it. A
+    // popup only stops taking the keyboard.
     MouseArea {
         readonly property var drawers: [indicatorDrawers, notificationDrawer]
-        property point origin: Qt.point(NaN, NaN)
 
         function over(drawer: var, x: real, y: real): bool {
             const area = drawer.currentRect;
@@ -311,15 +281,6 @@ LiquidSurface {
         anchors.fill: parent
         enabled: root.fullScreenInput
         hoverEnabled: true
-        onEnabledChanged: origin = Qt.point(NaN, NaN)
-        onPositionChanged: mouse => {
-            if (isNaN(origin.x)) {
-                origin = Qt.point(mouse.x, mouse.y);
-            } else if (Math.abs(mouse.x - origin.x) + Math.abs(mouse.y - origin.y) > 4) {
-                for (const drawer of drawers)
-                    drawer.keyboardOpened = false;
-            }
-        }
         onPressed: mouse => {
             const capturing = drawers.filter(drawer => drawer.capturesOutside);
             const overDrawer = capturing.some(drawer => over(drawer, mouse.x, mouse.y));
@@ -328,7 +289,7 @@ LiquidSurface {
                 return;
             for (const drawer of capturing) {
                 if (drawer === notificationDrawer)
-                    notificationDrawer.centerOpen = false;
+                    notificationDrawer.dismiss();
                 else
                     drawer.hide();
             }

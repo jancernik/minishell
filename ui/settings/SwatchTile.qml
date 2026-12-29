@@ -75,7 +75,7 @@ Controls.Button {
                 spacing: 2
 
                 UiText {
-                    width: Math.min(implicitWidth, parent.width - reset.width - 2)
+                    width: Math.min(implicitWidth, parent.width - (root.modified ? reset.width + 2 : 0))
                     anchors.verticalCenter: parent.verticalCenter
                     tokens: root.tokens
                     variant: "body"

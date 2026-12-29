@@ -433,6 +433,12 @@ ShellRoot {
     Variants {
         model: Quickshell.screens
 
+        NotificationWindow {}
+    }
+
+    Variants {
+        model: Quickshell.screens
+
         PowerWindow {}
     }
 

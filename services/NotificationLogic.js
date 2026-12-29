@@ -212,12 +212,17 @@ function appKey(entry) {
     return String(entry.desktopEntry || entry.appName || "").toLowerCase();
 }
 
-// Entries, newest first, as [{ key, entries }]; groups follow their newest
-// entry.
-function group(entries) {
+// Entries as [{ key, entries }], newest first, with each group at the place of
+// its first entry. With `order`, a list of entry keys, entries follow it, and
+// the ones it leaves out are not shown.
+function group(entries, order) {
     const groups = [];
     const byKey = new Map();
-    const sorted = (entries ?? []).slice().sort((a, b) => b.time - a.time);
+    let sorted = (entries ?? []).slice().sort((a, b) => b.time - a.time);
+    if (order) {
+        const place = new Map(order.map((key, index) => [key, index]));
+        sorted = sorted.filter(entry => place.has(entry.key)).sort((a, b) => place.get(a.key) - place.get(b.key));
+    }
     for (const entry of sorted) {
         const key = appKey(entry);
         if (!byKey.has(key)) {
@@ -231,6 +236,17 @@ function group(entries) {
         byKey.get(key).entries.push(entry);
     }
     return groups;
+}
+
+// The popups that leave a stack of `limit`, given newest first. A critical one
+// is pushed out only by newer critical ones, and one the user is answering
+// stays. The newest of the others always shows.
+function overflow(popups, limit) {
+    const urgent = popups.filter(entry => entry.urgency === Critical && !entry.replying);
+    const others = popups.filter(entry => entry.urgency !== Critical && !entry.replying);
+    const answered = popups.length - urgent.length - others.length;
+    const room = Math.max(1, limit - answered - Math.min(limit, urgent.length));
+    return urgent.slice(limit).concat(others.slice(room));
 }
 
 const storedFields = ["key", "serverId", "processId", "appName", "appIcon", "desktopEntry", "origin", "summary", "body", "urgency", "image", "time", "seen"];

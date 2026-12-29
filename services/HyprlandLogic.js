@@ -18,3 +18,10 @@ function coverage(state) {
     }
     return covered;
 }
+
+// The ids of the workspaces that hold a window, in order. Special workspaces
+// are left out.
+function occupied(state) {
+    const ids = (state?.clients ?? []).map(client => client?.workspace?.id ?? 0);
+    return [...new Set(ids)].filter(id => id > 0).sort((a, b) => a - b);
+}

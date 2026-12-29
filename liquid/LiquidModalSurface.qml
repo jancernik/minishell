@@ -57,7 +57,7 @@ LiquidSurface {
     // Exclusive focus makes Hyprland withhold pointer input from the other
     // monitors' hosts, so it only takes focus and then relaxes to on demand.
     keyboardFocusMode: {
-        if (!root.modalActive)
+        if (!root.modalActive || !root.requestedOpen)
             return WlrKeyboardFocus.None;
         return root._focusTaken ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.Exclusive;
     }

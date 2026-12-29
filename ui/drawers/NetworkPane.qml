@@ -151,6 +151,9 @@ UiDrawerPage {
         property alias secondaryText: secondaryButton.text
         property alias secondaryVariant: secondaryButton.variant
         property alias secondaryVisible: secondaryButton.visible
+        // The pointer or the keyboard focus is on the button.
+        readonly property bool primaryHeld: primaryButton.hovered || primaryButton.visualFocus
+        readonly property bool secondaryHeld: secondaryButton.hovered || secondaryButton.visualFocus
 
         signal primary
         signal secondary
@@ -258,7 +261,7 @@ UiDrawerPage {
                     readonly property bool asksPassword: !joined && NetworkLogic.needsPassword(network)
                     readonly property string failure: NetworkService.failure(network)
                     readonly property bool working: NetworkLogic.busy(network)
-                    property bool confirmingForget: false
+                    readonly property bool confirmingForget: forgetConfirm.pending !== ""
                     property real reveal: 1
 
                     function join(): void {
@@ -294,7 +297,7 @@ UiDrawerPage {
                             row.join();
                     }
                     onOpenChanged: {
-                        row.confirmingForget = false;
+                        forgetConfirm.clear();
                         if (row.open && row.asksPassword)
                             password.forceActiveFocus();
                         if (!row.open)
@@ -316,10 +319,9 @@ UiDrawerPage {
                             openRows.clear();
                     }
 
-                    Timer {
-                        interval: 4000
-                        running: row.confirmingForget
-                        onTriggered: row.confirmingForget = false
+                    UiConfirm {
+                        id: forgetConfirm
+                        held: rowActions.secondaryHeld
                     }
 
                     AddressText {
@@ -344,6 +346,7 @@ UiDrawerPage {
                     }
 
                     RowActions {
+                        id: rowActions
                         primaryText: row.joined ? "Disconnect" : "Connect"
                         primaryVariant: row.asksPassword ? "primary" : "normal"
                         primaryAvailable: !row.working && (!row.asksPassword || password.text !== "")
@@ -362,9 +365,7 @@ UiDrawerPage {
                         onSecondary: {
                             if (row.asksPassword) {
                                 openRows.clear();
-                            } else if (!row.confirmingForget) {
-                                row.confirmingForget = true;
-                            } else {
+                            } else if (forgetConfirm.ask("forget")) {
                                 openRows.clear();
                                 NetworkService.forget(row.network);
                             }
@@ -384,7 +385,7 @@ UiDrawerPage {
                     readonly property var network: root.networkMap["wifi:" + (profile?.name ?? "")] ?? null
                     readonly property bool joined: NetworkLogic.linked(network)
                     readonly property bool joinable: network !== null && !joined
-                    property bool confirmingForget: false
+                    readonly property bool confirmingForget: profileConfirm.pending !== ""
                     property real reveal: 1
 
                     width: list.width
@@ -408,26 +409,24 @@ UiDrawerPage {
                         if (profileRow.joinable)
                             NetworkService.connect(profileRow.network);
                     }
-                    onOpenChanged: profileRow.confirmingForget = false
+                    onOpenChanged: profileConfirm.clear()
                     Component.onDestruction: {
                         if (openRows.current === profileRow)
                             openRows.clear();
                     }
 
-                    Timer {
-                        interval: 4000
-                        running: profileRow.confirmingForget
-                        onTriggered: profileRow.confirmingForget = false
+                    UiConfirm {
+                        id: profileConfirm
+                        held: profileActions.primaryHeld
                     }
 
                     RowActions {
+                        id: profileActions
                         primaryText: profileRow.confirmingForget ? "Forget network" : "Forget"
                         primaryVariant: profileRow.confirmingForget ? "danger" : "normal"
                         secondaryVisible: false
                         onPrimary: {
-                            if (!profileRow.confirmingForget) {
-                                profileRow.confirmingForget = true;
-                            } else {
+                            if (profileConfirm.ask("forget")) {
                                 openRows.clear();
                                 NetworkService.forgetProfile(profileRow.profile.uuid);
                             }

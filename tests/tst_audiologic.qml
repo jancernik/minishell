@@ -75,6 +75,27 @@ TestCase {
         compare(AudioLogic.next([devices[0]], devices[0]), null);
     }
 
+    function test_builtInDevicesLoseTheControllerNameTheyShare() {
+        const device = (name, description, bus) => ({
+                    name,
+                    description,
+                    properties: {
+                        "device.bus": bus
+                    }
+                });
+        const speaker = device("speaker", "Meteor Lake-P HD Audio Controller Speaker", "pci");
+        const hdmi = device("hdmi", "Meteor Lake-P HD Audio Controller HDMI / DisplayPort 1 Output", "pci");
+        const mic = device("mic", "Meteor Lake-P HD Audio Controller Digital Microphone", "pci");
+        const analog = device("dac-a", "Topping E30 II Analog Stereo", "usb");
+        const digital = device("dac-d", "Topping E30 II Digital Stereo", "usb");
+        const outputs = [hdmi, speaker, analog, digital];
+        const all = outputs.concat([mic]);
+        const labels = nodes => nodes.map(node => AudioLogic.label(node, nodes, all));
+        compare(labels(outputs), ["HDMI / DisplayPort 1 Output", "Speaker", "Topping E30 II Analog Stereo", "Topping E30 II Digital Stereo"]);
+        compare(labels([mic]), ["Digital Microphone"]);
+        compare(AudioLogic.label(speaker, [speaker], [speaker]), "Meteor Lake-P HD Audio Controller Speaker");
+    }
+
     function test_volumePercentRoundsAndClamps() {
         compare(AudioLogic.percent(0.455), 46);
         compare(AudioLogic.percent(1.4), 100);

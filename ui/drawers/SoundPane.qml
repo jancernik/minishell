@@ -66,7 +66,7 @@ UiDrawerPage {
 
                 width: section.width
                 compact: true
-                text: AudioLogic.label(modelData, section.devices)
+                text: AudioLogic.label(modelData, section.devices, AudioService.outputs.concat(AudioService.inputs))
                 iconName: AudioLogic.deviceIcon(modelData, section.output)
                 onClicked: AudioService.choose(section.kind, modelData.name)
 

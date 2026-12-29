@@ -109,7 +109,7 @@ Item {
             OsdService.showMessage({
                 key: AudioLogic.osdKey(output ? "output" : "input"),
                 cycleGroup: output ? "audio-output" : "audio-input",
-                text: AudioLogic.label(node, devices),
+                text: AudioLogic.label(node, devices, root.sinks.concat(root.sources)),
                 iconName: output ? "speaker" : "mic"
             });
         }
@@ -176,7 +176,7 @@ Item {
         const current = output ? root.sink : root.source;
         return JSON.stringify(nodes.map(node => ({
                     name: node.name,
-                    label: AudioLogic.label(node, nodes),
+                    label: AudioLogic.label(node, nodes, root.sinks.concat(root.sources)),
                     current: node === current
                 })));
     }

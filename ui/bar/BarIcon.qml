@@ -32,11 +32,13 @@ Item {
     readonly property real iconCenter: leadingPadding + 10
     readonly property bool revealEnabled: hasPercent && revealGroup !== null && Theme.percentageOnHover
     readonly property bool percentShown: percentVisible || revealEnabled && revealGroup?.current === root
+    // A percentage shown only on hover takes the icon's place, so nothing moves.
+    readonly property bool inPlace: percentShown && !percentVisible
     readonly property bool receded: shownPaneId !== "" && shownPaneId !== paneId
     readonly property color tint: attention ? UiPalette.attention : receded ? UiPalette.quiet : UiPalette.foreground
 
     // The trailing space separates a percentage from the next indicator.
-    implicitWidth: leadingPadding + (percentShown ? 21 + percentText.implicitWidth + 5 : 20) + trailingPadding
+    implicitWidth: leadingPadding + (percentVisible ? 21 + percentText.implicitWidth + 5 : 20) + trailingPadding
     implicitHeight: Theme.barHeight
     clip: true
 
@@ -63,7 +65,7 @@ Item {
         name: root.name
         color: root.tint
         iconSize: Theme.clockFontSize
-        opacity: root.dimmed ? 0.4 : 1
+        opacity: root.inPlace ? 0 : root.dimmed ? 0.4 : 1
 
         Behavior on opacity {
             enabled: UiMetrics.animate
@@ -79,10 +81,12 @@ Item {
 
     BarPercent {
         id: percentText
-        x: root.leadingPadding + 21
+        x: root.percentVisible ? root.leadingPadding + 21 : root.leadingPadding + (20 - width) / 2
+        width: implicitWidth
+        signVisible: root.percentVisible
         anchors.verticalCenter: parent.verticalCenter
         percent: root.percent
-        color: root.attention ? UiPalette.attention : UiPalette.quiet
+        color: root.attention ? UiPalette.attention : root.inPlace ? UiPalette.foreground : UiPalette.quiet
         opacity: root.percentShown ? 1 : 0
 
         Behavior on opacity {

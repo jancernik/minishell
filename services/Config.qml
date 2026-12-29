@@ -8,7 +8,9 @@ import "Toml.js" as Toml
 
 // Loads the settings in $XDG_CONFIG_HOME/minishell/config.toml and checks them
 // against config/schema.json. Both files are watched, so outside edits apply at
-// once. An invalid file keeps the last good values and reports the error. Edits
+// once. A file that cannot be read keeps the last good values, and a value that
+// does not fit only resets its own setting. Either error is reported and locks
+// the settings window until the file is fixed, so it is never written over. Edits
 // from the settings window are saved after a short delay, as a full file with
 // every setting and its description.
 Singleton {
@@ -227,8 +229,11 @@ Singleton {
             const candidate = root.pendingSchema;
             const pending = candidate ? root.checkedFor(parsed, candidate) : null;
             const activatePending = candidate && pending.error === "";
-            if (!activatePending && active.error !== "")
+            if (!activatePending && active.error !== "") {
+                if (active.overrides !== null)
+                    root.applyValidValues(active);
                 throw new Error(active.error);
+            }
 
             const selected = activatePending ? pending : active;
             root.beginValueApplication();
@@ -254,7 +259,19 @@ Singleton {
         }
     }
 
-    // The first problem the current values have with `candidate`, or "".
+    // Applies what fits of a document with bad values.
+    function applyValidValues(document: var): void {
+        root.beginValueApplication();
+        root.overrides = ConfigLogic.validOverrides(document.overrides, root.settings);
+        root.configVersion = document.document.version;
+        saveTimer.stop();
+        root.dirty = false;
+        root.saveQueued = false;
+        root.configReady = true;
+        root.revision++;
+    }
+
+    // The problems the current values have with `candidate`, or "".
     function compatibilityError(candidate: var): string {
         return ConfigLogic.schemaCompatibilityError(candidate, root.overrides, root.configVersion);
     }

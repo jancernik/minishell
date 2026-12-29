@@ -5,6 +5,7 @@ import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
 import "HyprlandLogic.js" as HyprlandLogic
+import "Lists.js" as Lists
 
 Singleton {
     id: root
@@ -21,7 +22,13 @@ Singleton {
     property var workspaceAcknowledgedSequences: ({})
     // Whether each monitor's top layer is covered, as HyprlandLogic.coverage() gives it.
     property var coveredMonitors: ({})
+    // Ids of the workspaces that hold a window.
+    property var occupiedWorkspaces: []
     readonly property bool coverageKnown: !coverageProbe.busy && !coverageTimer.running
+
+    function workspaceOccupied(workspaceId: int): bool {
+        return root.occupiedWorkspaces.includes(workspaceId);
+    }
 
     function monitorFor(screen: ShellScreen): HyprlandMonitor {
         return Hyprland.monitorFor(screen);
@@ -252,13 +259,18 @@ Singleton {
     // An unreadable answer keeps the last coverage.
     function updateCoverage(text: string): void {
         let covered = null;
+        let occupied = [];
         try {
-            covered = HyprlandLogic.coverage(JSON.parse(text));
+            const state = JSON.parse(text);
+            covered = HyprlandLogic.coverage(state);
+            occupied = HyprlandLogic.occupied(state);
         } catch (error) {
             return;
         }
         if (covered === null)
             return;
+        if (!Lists.same(root.occupiedWorkspaces, occupied))
+            root.occupiedWorkspaces = occupied;
         const names = new Set(Object.keys(covered).concat(Object.keys(root.coveredMonitors)));
         if ([...names].some(name => covered[name] !== root.coveredMonitors[name]))
             root.coveredMonitors = covered;

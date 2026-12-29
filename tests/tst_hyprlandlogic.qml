@@ -66,4 +66,21 @@ TestCase {
             "DP-1": false
         });
     }
+
+    function test_occupiedWorkspacesAreListedOnceWithoutSpecialOnes() {
+        const on = id => ({
+                    workspace: {
+                        id
+                    }
+                });
+        const special = {
+            workspace: {
+                name: "special:chat"
+            }
+        };
+        compare(HyprlandLogic.occupied({
+            clients: [on(4), on(1), on(4), on(-98), special, null]
+        }), [1, 4]);
+        compare(HyprlandLogic.occupied(null), []);
+    }
 }

@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQml.Models
-import Quickshell
 import qs.liquid
 import qs.services
 import qs.theme
@@ -14,7 +13,8 @@ import "../../services/NotificationLogic.js" as NotificationLogic
 // every notification grouped by app, and opening it retires the popups. The
 // center closes from the clock, from Escape, or shortly after the pointer
 // leaves it and the bar. Opened by touch it closes from a tap outside; opened
-// from the keyboard it takes focus until the pointer moves.
+// from the keyboard it takes focus until the pointer is over it. Over a
+// fullscreen window NotificationAlerts shows the critical popups in its place.
 LiquidDrawerGroup {
     id: root
 
@@ -24,25 +24,28 @@ LiquidDrawerGroup {
     property bool centerOpen: false
     property bool touchOpened: false
     property bool keyboardOpened: false
-    readonly property bool capturesOutside: centerOpen && (touchOpened || keyboardOpened)
-    readonly property bool popupMonitorHere: NotificationService.popupMonitor === root.monitorName
+    readonly property bool capturesOutside: (centerOpen && (touchOpened || keyboardOpened)) || typing
+    readonly property bool covered: HyprlandService.monitorCovered(root.monitorName)
+    readonly property bool popupMonitorHere: NotificationService.popupMonitor === root.monitorName && !root.covered
     readonly property bool popupsHere: root.popupMonitorHere && NotificationService.popups.length > 0
     readonly property bool showsPopups: !root.centerOpen && root.popupsHere
-    readonly property bool fullscreenHere: NotificationService.overFullscreenMonitor === root.monitorName
-    // A critical popup shows here over a fullscreen window.
-    readonly property bool overFullscreen: root.showsPopups && root.fullscreenHere
-    // Kept while the drawer closes, so the last card leaves with it.
-    property var popupEntries: []
-    // Cards finish their layout a frame after they are added; a closed
-    // drawer waits for it, so it opens at their final height.
-    property bool popupsLaidOut: false
+    // Keys of the entries in the center, in its order. The order holds while
+    // the center is open, so a click never finds another notification in the
+    // place of the last one.
+    property var centerOrder: []
+    readonly property var centerGroups: NotificationLogic.group(NotificationService.entries, root.centerOrder)
+    // New notifications would move what the pointer is on, so they wait until
+    // it leaves the list. The bell shows them meanwhile.
+    readonly property bool holdsArrivals: root.centerOpen && centerHover.hovered && root.centerGroups.length > 0
     // Groups the user opened in the center.
     property var expandedGroups: []
     property real now: Date.now()
     readonly property bool pointerNear: pointerInside || triggerHovered
-    readonly property bool holdsPopups: showsPopups && pointerInside
+    readonly property bool holdsPopups: showsPopups && (pointerInside || typing)
+    readonly property string holder: presentationId + "@" + monitorName
     property bool pointerVisited: false
-    readonly property bool pointerLeft: root.pointerVisited && !root.pointerNear
+    // Whether the pointer leaving closes the center.
+    readonly property bool pointerLeft: root.pointerVisited && !root.pointerNear && !root.touchOpened && !root.typing
 
     function toggleCenter(touch: bool): void {
         if (!NotificationService.enabled)
@@ -72,17 +75,41 @@ LiquidDrawerGroup {
     }
 
     function openCenter(): void {
-        NotificationService.markSeen();
+        root.centerOrder = [];
+        root.admit(NotificationService.entries);
         root.expandedGroups = [];
         root.now = Date.now();
         root.centerOpen = true;
         NotificationService.retirePopups();
     }
 
-    function activate(entry: var): void {
-        NotificationService.activate(entry);
+    // Closes the center, or takes the keyboard from a popup's reply field,
+    // which keeps its text.
+    function dismiss(): void {
         if (root.centerOpen)
             root.centerOpen = false;
+        else
+            root.releaseKeyboard();
+    }
+
+    // Puts `entries` first in the center. The order keeps each group together,
+    // so a group holds its place when its first entry goes.
+    function admit(entries: var): void {
+        if (entries.length === 0)
+            return;
+        const order = entries.map(entry => entry.key).concat(root.centerOrder);
+        const groups = NotificationLogic.group(NotificationService.entries, order);
+        root.centerOrder = groups.reduce((keys, group) => keys.concat(group.entries.map(entry => entry.key)), []);
+        NotificationService.markSeen(entries);
+    }
+
+    // Critical ones do not wait.
+    function admitArrivals(): void {
+        if (!root.centerOpen)
+            return;
+        const known = new Set(root.centerOrder);
+        const waits = entry => root.holdsArrivals && entry.urgency !== NotificationLogic.Critical;
+        root.admit(NotificationService.entries.filter(entry => !known.has(entry.key) && !waits(entry)));
     }
 
     function toggleGroup(key: string): void {
@@ -92,7 +119,7 @@ LiquidDrawerGroup {
 
     readonly property var entryMap: {
         const map = {};
-        for (const entry of NotificationService.entries.concat(root.popupEntries))
+        for (const entry of NotificationService.entries)
             map[entry.key] = entry;
         return map;
     }
@@ -105,7 +132,7 @@ LiquidDrawerGroup {
                 stacked: stacked,
                 count: count
             });
-        for (const group of NotificationService.groups) {
+        for (const group of root.centerGroups) {
             const collapsed = group.entries.length >= 3 && !root.expandedGroups.includes(group.key);
             row("title:" + group.key, "title", group.key, false, group.entries.length);
             const shown = collapsed ? group.entries.slice(0, 1) : group.entries;
@@ -117,31 +144,6 @@ LiquidDrawerGroup {
         return rows;
     }
 
-    // A theme icon name, local path or local URL as a URL, or "". Remote
-    // URLs are refused, so a notification cannot make the shell fetch them.
-    function iconSource(icon: string): string {
-        if (icon === "")
-            return "";
-        if (icon.startsWith("/"))
-            return NotificationLogic.fileUrl(icon);
-        if (/^(file|image|qrc):/.test(icon))
-            return icon;
-        if (/^[a-z][a-z0-9+.-]*:/i.test(icon))
-            return "";
-        return Quickshell.iconPath(icon, true);
-    }
-
-    // Quickshell turns an image-path icon name into an icon request, which
-    // draws a placeholder for a missing icon; those show no image.
-    function imageSource(image: string): string {
-        const prefix = "image://icon/";
-        return image.startsWith(prefix) ? root.iconSource(image.slice(prefix.length)) : image;
-    }
-
-    function latestIn(group: string): var {
-        return NotificationService.groups.find(candidate => candidate.key === group)?.entries[0] ?? null;
-    }
-
     // A closing center keeps its view, so it slides away whole; the popups
     // take over only when they show.
     function choosePane(): void {
@@ -151,33 +153,16 @@ LiquidDrawerGroup {
             root.selectedPaneId = "popups";
     }
 
-    // The list lays out at once, so an opening drawer measures its cards.
-    function syncPopups(): void {
-        if (!root.popupMonitorHere || NotificationService.popups.length === 0)
-            return;
-        root.popupEntries = NotificationService.popups.slice();
-        popupList.forceLayout();
-        if (!root.popupsLaidOut && !layoutFrame.running)
-            layoutFrame.start();
-    }
-
     presentationId: "shell-notifications"
     wantsKeyboardFocus: true
     edge: LiquidDrawer.Edge.Top
     alignment: Qt.AlignHCenter
     contentTransition: LiquidDrawerGroup.ContentTransition.Fade
-    open: root.centerOpen || (root.popupsHere && root.popupsLaidOut)
+    open: root.centerOpen || (root.popupsHere && popups.ready)
     selectedPaneId: "popups"
 
-    onPopupsHereChanged: {
-        root.syncPopups();
-        root.choosePane();
-    }
-    onClosed: {
-        root.popupsLaidOut = false;
-        if (!root.popupsHere)
-            root.popupEntries = [];
-    }
+    onPopupsHereChanged: root.choosePane()
+    onClosed: popups.forget()
     onPointerNearChanged: {
         if (root.pointerNear)
             root.keyboardOpened = false;
@@ -195,22 +180,17 @@ LiquidDrawerGroup {
             return;
         root.touchOpened = false;
         root.keyboardOpened = false;
-        root.syncPopups();
     }
-    onHoldsPopupsChanged: NotificationService.popupsPaused = root.holdsPopups
+    onHoldsPopupsChanged: NotificationService.holdPopups(root.holder, root.holdsPopups)
+    onHoldsArrivalsChanged: root.admitArrivals()
     Component.onDestruction: {
         if (NotificationService.centerMonitor === root.monitorName)
             NotificationService.centerMonitor = "";
-        if (root.holdsPopups)
-            NotificationService.popupsPaused = false;
+        NotificationService.holdPopups(root.holder, false);
     }
 
     Connections {
         target: NotificationService
-
-        function onPopupsChanged(): void {
-            root.syncPopups();
-        }
 
         function onCleared(): void {
             root.centerOpen = false;
@@ -219,21 +199,16 @@ LiquidDrawerGroup {
         function onEntriesChanged(): void {
             if (NotificationService.entries.length === 0)
                 root.centerOpen = false;
+            root.admitArrivals();
         }
     }
 
     Shortcut {
         sequence: "Escape"
-        enabled: root.centerOpen
-        onActivated: root.centerOpen = false
+        enabled: root.centerOpen || root.typing
+        onActivated: root.dismiss()
         // The indicator drawer's Escape is enabled too while it is open.
-        onActivatedAmbiguously: root.centerOpen = false
-    }
-
-    Timer {
-        id: layoutFrame
-        interval: 20
-        onTriggered: root.popupsLaidOut = true
+        onActivatedAmbiguously: root.dismiss()
     }
 
     // Exclusive focus withholds pointer input from other surfaces, so the
@@ -246,7 +221,7 @@ LiquidDrawerGroup {
 
     Timer {
         interval: 400
-        running: root.centerOpen && !root.touchOpened && root.pointerLeft && !LiquidRegistry.anyModalActive
+        running: root.centerOpen && root.pointerLeft && !LiquidRegistry.anyModalActive
         onTriggered: root.centerOpen = false
     }
 
@@ -257,69 +232,11 @@ LiquidDrawerGroup {
         onTriggered: root.now = Date.now()
     }
 
-    component Card: UiNotificationCard {
-        id: card
+    NotificationPopups {
+        id: popups
 
-        required property string key
-        readonly property var entry: root.entryMap[key] ?? null
-
-        appName: entry?.appName ?? ""
-        origin: entry?.origin ?? ""
-        age: entry ? NotificationLogic.age(entry.time, root.now) : ""
-        summary: entry?.summary ?? ""
-        body: entry?.styledBody ?? ""
-        image: root.imageSource(entry?.image ?? "")
-        appIcon: root.iconSource(entry?.appIcon ?? "")
-        critical: entry?.urgency === NotificationLogic.Critical
-        actions: (entry?.actions ?? []).map(action => ({
-                    identifier: action.identifier,
-                    text: action.text,
-                    iconSource: entry.hasActionIcons ? Quickshell.iconPath(action.identifier, true) : ""
-                }))
-        progress: entry?.progress ?? -1
-        hasReply: entry?.hasInlineReply ?? false
-        replyPlaceholder: entry?.inlineReplyPlaceholder ?? ""
-        onActivated: {
-            if (card.entry)
-                root.activate(card.entry);
-        }
-        onDismissed: {
-            if (card.entry)
-                NotificationService.dismiss(card.entry);
-        }
-        onActionInvoked: identifier => {
-            if (card.entry)
-                NotificationService.invoke(card.entry, identifier);
-        }
-        onReplied: text => {
-            if (card.entry)
-                NotificationService.reply(card.entry, text);
-        }
-    }
-
-    LiquidDrawerPane {
-        paneId: "popups"
-        implicitWidth: 400
-        implicitHeight: popupList.implicitHeight + 22
-
-        UiSectionList {
-            id: popupList
-
-            x: 12
-            y: 10
-            width: parent.width - 24
-            entries: root.popupEntries.map(entry => ({
-                        key: entry.key
-                    }))
-
-            delegate: Card {
-                property real reveal: 1
-
-                width: popupList.width
-                z: popupList.stacking(key, reveal)
-                opacity: reveal
-            }
-        }
+        entries: root.popupsHere ? NotificationService.popups : []
+        now: root.now
     }
 
     LiquidDrawerPane {
@@ -330,7 +247,7 @@ LiquidDrawerGroup {
         UiDrawerPage {
             id: center
 
-            readonly property bool empty: NotificationService.entries.length === 0
+            readonly property bool empty: root.centerGroups.length === 0
 
             anchors.fill: parent
             implicitWidth: empty ? 260 : 420
@@ -391,6 +308,10 @@ LiquidDrawerGroup {
                 width: parent.width
                 entries: root.centerRows
 
+                HoverHandler {
+                    id: centerHover
+                }
+
                 delegate: DelegateChooser {
                     role: "kind"
 
@@ -403,11 +324,17 @@ LiquidDrawerGroup {
                             required property int index
                             required property string group
                             required property int count
-                            readonly property var latest: root.latestIn(group)
+                            readonly property var shown: root.centerGroups.find(shown => shown.key === group) ?? null
+                            // Kept while the title fades out with its group.
+                            property string name: ""
 
                             width: centerList.width
                             first: index === 0
-                            title: groupTitle.latest?.appName || "Other"
+                            title: groupTitle.name || "Other"
+                            onShownChanged: {
+                                if (groupTitle.shown)
+                                    groupTitle.name = groupTitle.shown.entries[0].appName;
+                            }
                             meta: String(count)
 
                             UiIconButton {
@@ -415,7 +342,10 @@ LiquidDrawerGroup {
                                 variant: "quiet"
                                 iconName: "close"
                                 accessibleLabel: "Clear " + groupTitle.title
-                                onClicked: NotificationService.clearGroup(groupTitle.group)
+                                onClicked: {
+                                    for (const entry of groupTitle.shown?.entries ?? [])
+                                        NotificationService.dismiss(entry);
+                                }
                             }
                         }
                     }
@@ -423,14 +353,17 @@ LiquidDrawerGroup {
                     DelegateChoice {
                         roleValue: "card"
 
-                        delegate: Card {
+                        delegate: NotificationCard {
                             required stacked
                             property real reveal: 1
 
+                            current: root.entryMap[key] ?? null
+                            now: root.now
                             width: centerList.width
                             z: centerList.stacking(key, reveal)
                             opacity: reveal
                             showAppName: false
+                            onActivated: root.centerOpen = false
                         }
                     }
 

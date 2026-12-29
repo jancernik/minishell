@@ -12,8 +12,9 @@ Item {
 
     property int percent: 0
     property color color: UiPalette.quiet
+    property bool signVisible: true
 
-    implicitWidth: digits.implicitWidth + 1 + sign.implicitWidth
+    implicitWidth: digits.implicitWidth + (signVisible ? 1 + sign.implicitWidth : 0)
     implicitHeight: digits.implicitHeight
 
     Behavior on color {
@@ -37,6 +38,7 @@ Item {
 
     Text {
         id: sign
+        visible: root.signVisible
         x: digits.implicitWidth + 1
         anchors.baseline: digits.baseline
         text: "%"

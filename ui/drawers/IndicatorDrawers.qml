@@ -21,12 +21,13 @@ LiquidDrawerGroup {
     property bool triggerHovered: false
     // A touchscreen hovers only while touching, so hover never closes these.
     property bool touchOpened: false
-    // Cleared once the pointer moves, which returns focus to the pointer.
+    // Cleared once the pointer is over the drawer or the bar, which returns
+    // focus to the pointer.
     property bool keyboardOpened: false
     // The chrome takes input across the screen, so a tap or click outside
     // closes the drawer. With the pointer always over the chrome, Hyprland
     // also keeps keyboard focus on it.
-    readonly property bool capturesOutside: open && (touchOpened || keyboardOpened)
+    readonly property bool capturesOutside: open && (touchOpened || keyboardOpened || typing)
     // The bar's status icons: `paneOrder` and `paneCenter(paneId)`.
     property var triggers: null
     property string lastPaneId: ""
@@ -106,6 +107,14 @@ LiquidDrawerGroup {
         if (root.pointerNear && root.presented)
             root.pointerVisited = true;
     }
+    // What was typed, such as a password, gets its answer here, so the drawer
+    // then waits for the pointer like one opened from the keyboard.
+    onTypingChanged: {
+        if (root.typing || !root.open || root.pointerNear || !root.Window.active)
+            return;
+        root.pointerVisited = false;
+        root.keyboardOpened = true;
+    }
     onPresentedChanged: root.pointerVisited = root.presented && root.pointerNear
     onActivePaneIdChanged: {
         if (root.activePaneId !== "")
@@ -163,7 +172,7 @@ LiquidDrawerGroup {
     // still there when the modal closes.
     Timer {
         interval: 400
-        running: root.open && !root.touchOpened && root.pointerLeft && !LiquidRegistry.anyModalActive
+        running: root.open && !root.touchOpened && !root.typing && root.pointerLeft && !LiquidRegistry.anyModalActive
         onTriggered: root.hide()
     }
 

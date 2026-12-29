@@ -37,10 +37,14 @@ ListView {
         const moved = ListSync.sync(rows, root.entries);
         if (moved.length > 0)
             root.movingKeys = moved;
+        // A list in a closed drawer gets no frame to lay out in.
+        root.forceLayout();
         settle.restart();
     }
 
-    onEntriesChanged: root.sync()
+    // Entries can change several times in a row, and a second change to the
+    // model before the view has laid out the first leaves it with wrong rows.
+    onEntriesChanged: Qt.callLater(root.sync)
     Component.onCompleted: root.sync()
 
     // A view that shrinks drops its fading rows at once, so the height holds
@@ -51,6 +55,8 @@ ListView {
     height: Math.max(contentHeight, heldHeight)
     interactive: false
     keyNavigationEnabled: false
+    // A current row takes the focus from a field in another row when rows change.
+    currentIndex: -1
     spacing: UiMetrics.rowGap
     model: ListModel {
         id: rows

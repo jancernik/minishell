@@ -33,7 +33,10 @@ Singleton {
     readonly property int workspacePaddingY: Config.intValue("workspaces.paddingY", 10)
     readonly property int workspaceTransitionDuration: Config.intValue("workspaces.transitionDuration", 150)
     readonly property int workspaceAttentionPulseDuration: Config.intValue("workspaces.attentionPulseDuration", 500)
-    readonly property real workspaceInactiveOpacity: Config.realValue("workspaces.inactiveOpacity", 0.2)
+    readonly property real workspaceOccupiedOpacity: Config.realValue("workspaces.occupiedOpacity", 0.6)
+    readonly property real workspaceEmptyOpacity: Config.realValue("workspaces.emptyOpacity", 0.4)
+    // The size of an empty workspace's dot next to an occupied one.
+    readonly property real workspaceEmptyScale: 0.6
 
     readonly property int barHeight: {
         const workspaceHeight = workspacePaddingY * 2 + workspaceRowHeight;

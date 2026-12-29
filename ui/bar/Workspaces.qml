@@ -59,6 +59,7 @@ Item {
             readonly property bool attention: !slot.active && HyprlandService.isWorkspaceAttention(workspaceId)
             readonly property int attentionRevision: HyprlandService.attentionRevisionFor(workspaceId)
             property real attentionProgress: 1
+            readonly property bool occupied: HyprlandService.workspaceOccupied(workspaceId)
 
             x: Theme.workspacePaddingX + root.workspaceX(index)
             y: 0
@@ -108,15 +109,21 @@ Item {
                 anchors.centerIn: parent
                 width: Theme.workspaceDotSize
                 height: Theme.workspaceDotSize
+                scale: slot.occupied || slot.attention ? 1 : Theme.workspaceEmptyScale
                 radius: height / 2
                 color: slot.attention ? Theme.attention : Theme.foreground
                 opacity: {
                     if (slot.active)
                         return 0;
-                    const resting = Theme.workspaceInactiveOpacity;
+                    const resting = slot.occupied ? Theme.workspaceOccupiedOpacity : Theme.workspaceEmptyOpacity;
                     return slot.attention ? resting + (1 - resting) * slot.attentionProgress : resting;
                 }
 
+                Behavior on scale {
+                    enabled: !Config.applyingValues
+
+                    WorkspaceTransition {}
+                }
                 Behavior on opacity {
                     enabled: !slot.attention && !Config.applyingValues
 

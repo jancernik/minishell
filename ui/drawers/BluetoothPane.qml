@@ -148,7 +148,7 @@ UiDrawerPage {
                     readonly property string failure: BluetoothService.failure(device)
                     readonly property int battery: BluetoothLogic.batteryPercent(device)
                     readonly property bool working: BluetoothLogic.busy(device)
-                    property bool confirmingForget: false
+                    readonly property bool confirmingForget: forgetConfirm.pending !== ""
                     // Animated by the list as the row comes and goes.
                     property real reveal: 1
 
@@ -172,7 +172,7 @@ UiDrawerPage {
                     }
                     trailingItem: working && root.powered ? progress : null
 
-                    onOpenChanged: confirmingForget = false
+                    onOpenChanged: forgetConfirm.clear()
                     onActivated: {
                         if (section === "known")
                             BluetoothService.connect(device);
@@ -186,10 +186,9 @@ UiDrawerPage {
                             openRows.clear();
                     }
 
-                    Timer {
-                        interval: 4000
-                        running: row.confirmingForget
-                        onTriggered: row.confirmingForget = false
+                    UiConfirm {
+                        id: forgetConfirm
+                        held: forgetButton.hovered || forgetButton.visualFocus
                     }
 
                     Row {
@@ -206,14 +205,13 @@ UiDrawerPage {
                             }
                         }
                         UiButton {
+                            id: forgetButton
                             text: row.confirmingForget ? "Forget device" : "Forget"
                             variant: row.confirmingForget ? "danger" : "quiet"
                             Accessible.description: row.confirmingForget ? "Click again to forget " + row.title : ""
                             onClicked: {
-                                if (!row.confirmingForget) {
-                                    row.confirmingForget = true;
+                                if (!forgetConfirm.ask("forget"))
                                     return;
-                                }
                                 openRows.clear();
                                 BluetoothService.forget(row.device);
                             }

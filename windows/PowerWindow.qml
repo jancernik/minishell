@@ -15,8 +15,6 @@ LiquidModalSurface {
     LiquidDrawer {
         id: drawer
 
-        property string confirming: ""
-
         // Closes the menu, then runs the action.
         function leave(action: var): void {
             LiquidRegistry.hide(drawer.presentationId, LiquidRegistry.monitorName(root));
@@ -25,13 +23,11 @@ LiquidModalSurface {
 
         // The first click arms a choice and the second runs it.
         function choose(name: string, action: var): void {
-            if (drawer.confirming === name)
+            if (confirm.ask(name))
                 drawer.leave(action);
-            else
-                drawer.confirming = name;
         }
 
-        onPresentedChanged: drawer.confirming = ""
+        onPresentedChanged: confirm.clear()
 
         presentationId: "power"
         edge: LiquidDrawer.Edge.Bottom
@@ -39,10 +35,9 @@ LiquidModalSurface {
         contentWidth: page.implicitWidth
         contentHeight: page.implicitHeight
 
-        Timer {
-            interval: 4000
-            running: drawer.confirming !== ""
-            onTriggered: drawer.confirming = ""
+        UiConfirm {
+            id: confirm
+            held: choices.children.some(choice => choice.destructive && (choice.hovered || choice.visualFocus))
         }
 
         UiDrawerPage {
@@ -66,21 +61,21 @@ LiquidModalSurface {
                     onClicked: drawer.leave(SessionService.suspend)
                 }
                 UiPowerChoice {
-                    text: drawer.confirming === "logout" ? "Log out now" : "Log out"
+                    text: confirm.pending === "logout" ? "Log out now" : "Log out"
                     iconName: "logout"
-                    destructive: drawer.confirming === "logout"
+                    destructive: confirm.pending === "logout"
                     onClicked: drawer.choose("logout", SessionService.logOut)
                 }
                 UiPowerChoice {
-                    text: drawer.confirming === "restart" ? "Restart now" : "Restart"
+                    text: confirm.pending === "restart" ? "Restart now" : "Restart"
                     iconName: "restart"
-                    destructive: drawer.confirming === "restart"
+                    destructive: confirm.pending === "restart"
                     onClicked: drawer.choose("restart", SessionService.restart)
                 }
                 UiPowerChoice {
-                    text: drawer.confirming === "poweroff" ? "Shut down now" : "Shut down"
+                    text: confirm.pending === "poweroff" ? "Shut down now" : "Shut down"
                     iconName: "power"
-                    destructive: drawer.confirming === "poweroff"
+                    destructive: confirm.pending === "poweroff"
                     onClicked: drawer.choose("poweroff", SessionService.powerOff)
                 }
             }

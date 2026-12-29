@@ -126,7 +126,9 @@ Use the slide only when the views have an order the user can see. Without one, c
 
 - The control that opens a panel also closes it.
 - While an indicator panel is open, hovering another indicator switches to it. The panel changes size in place and does not close first.
-- Escape closes. A panel opened with the pointer also closes 400 ms after the pointer leaves it and its trigger. One opened by keyboard or touch stays until it is dismissed or a tap or click lands outside.
+- Escape closes. A panel opened with the pointer also closes 400 ms after the pointer leaves it and its trigger. One opened by keyboard or touch stays until it is dismissed or a tap or click lands outside, and so does one with a text field in use.
+- Nothing moves under the pointer on its own. A list that gains rows while the pointer is on it takes them in once the pointer leaves, unless they are critical.
+- An action that is hard to undo asks on its own button with `UiConfirm`. A double click never confirms, and the question stays while the pointer is on it.
 - Hovering changes a control's fill. It does not change its size or the panel's shape.
 - Secondary actions sit in the row, behind a chevron that shows on hover and opens the row. At most one row in a list is open.
 - Every pointer action has a keyboard path, with the shared focus ring.
@@ -148,6 +150,7 @@ Use the slide only when the views have an order the user can see. Without one, c
 | a row, a row that opens | `UiStatusRow`, `UiDisclosureRow` |
 | a level such as volume | `UiLevelRow` |
 | a button | `UiButton` with a variant, or `UiIconButton` |
+| a second click before an action | `UiConfirm` |
 | a bar indicator | `BarIcon` and a mapping in `IndicatorLogic.js` |
 
 ### What a panel declares

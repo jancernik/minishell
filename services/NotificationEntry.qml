@@ -19,6 +19,10 @@ QtObject {
     property bool popupPaused: false
     // Shown in the center, or there since before a restart.
     property bool seen: false
+    // An unsent reply, shared by the cards that show this notification.
+    property string replyDraft: ""
+    // The user is typing that reply.
+    property bool replying: false
 
     property string storedAppName: ""
     property string storedAppIcon: ""

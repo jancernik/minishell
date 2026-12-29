@@ -837,15 +837,32 @@
             "unit": "ms"
           }
         },
-        "inactiveOpacity": {
+        "occupiedOpacity": {
           "type": "number",
           "minimum": 0.05,
-          "maximum": 0.9,
-          "default": 0.2,
-          "title": "Inactive opacity",
-          "description": "Opacity of workspace dots that are not active.",
+          "maximum": 1,
+          "default": 0.6,
+          "title": "Occupied opacity",
+          "description": "Opacity of the dots of inactive workspaces with windows.",
           "x-ui": {
             "order": 80,
+            "step": 0.05,
+            "decimals": 2,
+            "page": "workspaces",
+            "section": "indicator",
+            "unit": "%",
+            "displayScale": 100
+          }
+        },
+        "emptyOpacity": {
+          "type": "number",
+          "minimum": 0.05,
+          "maximum": 1,
+          "default": 0.4,
+          "title": "Empty opacity",
+          "description": "Opacity of the smaller dots of empty workspaces.",
+          "x-ui": {
+            "order": 90,
             "step": 0.05,
             "decimals": 2,
             "page": "workspaces",

@@ -202,11 +202,43 @@ TestCase {
             a: {
                 b: 30
             }
-        }, settings), "Invalid value for a.b.");
+        }, settings), "Invalid value for a.b. It takes a whole number from 0 to 10.");
         compare(ConfigLogic.validateOverridesFor({
             a: 1
         }, settings), "Invalid object for a.");
         compare(ConfigLogic.validateOverridesFor([], settings), "The configuration root must be a TOML table.");
+    }
+
+    function test_badValuesAreDroppedAndTheRestKept() {
+        const settings = [setting(), setting({
+                path: "a.c",
+                type: "boolean"
+            }), setting({
+                path: "d.e"
+            }), setting({
+                path: "d.f"
+            })];
+        const values = {
+            a: {
+                b: 30,
+                c: true,
+                extra: "kept"
+            },
+            d: 5
+        };
+        const problems = ConfigLogic.overrideProblems(values, settings);
+        compare(problems.map(problem => problem.path), ["a.b", "d"]);
+        compare(ConfigLogic.validOverrides(values, settings), {
+            a: {
+                c: true,
+                extra: "kept"
+            }
+        });
+        compare(values.a.b, 30);
+        const error = ConfigLogic.checkedDocument(Object.assign({
+            version: 1
+        }, values), 1, settings).error;
+        verify(error.includes("a.b") && error.includes("Invalid object for d."), error);
     }
 
     function test_schemasOfAnotherVersionAreIncompatible() {
@@ -220,7 +252,7 @@ TestCase {
                     }
                 });
         compare(ConfigLogic.schemaCompatibilityError(candidate, values(5), 2), "");
-        compare(ConfigLogic.schemaCompatibilityError(candidate, values(50), 2), "Invalid value for a.b.");
+        verify(ConfigLogic.schemaCompatibilityError(candidate, values(50), 2).startsWith("Invalid value for a.b."));
         verify(ConfigLogic.schemaCompatibilityError(candidate, values(5), 3).includes("newer than supported"));
         verify(ConfigLogic.schemaCompatibilityError(candidate, values(5), 1).includes("No migration"));
     }

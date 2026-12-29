@@ -7,6 +7,7 @@ import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Services.Notifications
 import qs.services
+import "Lists.js" as Lists
 import "NotificationLogic.js" as NotificationLogic
 
 // The desktop notification server. Every notification lands in the center;
@@ -26,16 +27,14 @@ Singleton {
     readonly property var popups: root.entries.filter(entry => entry.popup)
     // Some notification arrived since the center was last opened.
     readonly property bool unseen: root.entries.some(entry => !entry.seen)
-    readonly property var groups: NotificationLogic.group(root.entries)
     // The monitor the popup stack shows on.
     property string popupMonitor: ""
-    // Popups keep their time while the user is on them.
-    property bool popupsPaused: false
+    // Drawers with the user on their popups, which keep their time meanwhile.
+    property var popupHolders: []
+    readonly property bool popupsPaused: root.popupHolders.length > 0
     // The monitor whose center is open, where new notifications show
     // without popping up.
     property string centerMonitor: ""
-    // The monitor whose fullscreen window a critical popup shows over, or "".
-    property string overFullscreenMonitor: ""
     property bool historyLoaded: false
 
     readonly property int lowTimeout: Config.intValue("notifications.lowTimeout", 4) * 1000
@@ -93,9 +92,8 @@ Singleton {
             time: root.nextTime()
         }) as NotificationEntry;
         root.entries = [entry].concat(root.entries);
-        if (notification.lastGeneration || root.centerMonitor !== "") {
+        if (notification.lastGeneration)
             entry.seen = true;
-        }
         if (!notification.lastGeneration) {
             root.present(entry);
             root.playSound(notification);
@@ -151,10 +149,9 @@ Singleton {
         for (const request of pending) {
             if (!root.entries.includes(request.entry))
                 continue;
-            if (!HyprlandService.monitorCovered(request.monitor))
-                root.show(request.entry, request.monitor, false);
-            else if (request.entry.urgency === NotificationLogic.Critical)
-                root.show(request.entry, request.monitor, true);
+            const critical = request.entry.urgency === NotificationLogic.Critical;
+            if (critical || !HyprlandService.monitorCovered(request.monitor))
+                root.show(request.entry, request.monitor);
             else
                 root.retirePopup(request.entry);
         }
@@ -162,20 +159,23 @@ Singleton {
 
     // A transient notification pops up even under an open center, so it
     // still expires.
-    function show(entry: var, monitorName: string, overFullscreen: bool): void {
+    function show(entry: var, monitorName: string): void {
         if (!entry.isTransient && monitorName !== "" && monitorName === root.centerMonitor)
             return;
         root.popupMonitor = monitorName;
-        root.overFullscreenMonitor = overFullscreen ? monitorName : "";
         entry.popupTimeout = NotificationLogic.popupTimeout(entry.urgency, entry.notification?.expireTimeout ?? -1, {
             low: root.lowTimeout,
             normal: root.normalTimeout
         });
         entry.popup = true;
         entry.renewPopup();
-        const shown = root.entries.filter(candidate => candidate.popup);
-        for (const extra of shown.slice(root.maxPopups))
+        for (const extra of NotificationLogic.overflow(root.popups, root.maxPopups))
             root.retirePopup(extra);
+    }
+
+    function holdPopups(owner: string, on: bool): void {
+        if (root.popupHolders.includes(owner) !== on)
+            root.popupHolders = Lists.withOwner(root.popupHolders, owner, on);
     }
 
     // The user has seen them all, for example in the center.
@@ -218,8 +218,8 @@ Singleton {
         entry.storedImage = entry.image;
     }
 
-    function markSeen(): void {
-        for (const entry of root.entries)
+    function markSeen(entries: var): void {
+        for (const entry of entries)
             entry.seen = true;
         saveTimer.restart();
     }
@@ -239,11 +239,6 @@ Singleton {
         for (const entry of root.entries.slice())
             root.dismiss(entry);
         root.cleared();
-    }
-
-    function clearGroup(key: string): void {
-        for (const entry of root.entries.filter(candidate => NotificationLogic.appKey(candidate) === key))
-            root.dismiss(entry);
     }
 
     function invoke(entry: var, identifier: string): void {
@@ -467,10 +462,4 @@ Singleton {
     }
 
     onHistoryLimitChanged: saveTimer.restart()
-    onPopupsChanged: {
-        if (root.popups.length === 0) {
-            root.overFullscreenMonitor = "";
-            root.popupsPaused = false;
-        }
-    }
 }

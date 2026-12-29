@@ -141,10 +141,28 @@ function validateValue(setting, value) {
     return true;
 }
 
-// The first problem with `values` against `settings`, or "".
-function validateOverridesFor(values, settings) {
-    if (!isTable(values))
-        return "The configuration root must be a TOML table.";
+// What a setting accepts, for a message about a value that does not fit.
+function expectation(setting) {
+    if (setting.enumValues.length > 0)
+        return "one of " + setting.enumValues.join(", ");
+    if (setting.type === "integer" || setting.type === "number")
+        return `${setting.type === "integer" ? "a whole number" : "a number"} from ${setting.minimum} to ${setting.maximum}`;
+    if (setting.format === "color")
+        return "a color such as #a0b1c2";
+    return setting.type === "boolean" ? "true or false" : "text that fits the setting";
+}
+
+// Every problem with `values` against `settings`, as { path, message }. `path`
+// is the value or the table that does not fit.
+function overrideProblems(values, settings) {
+    const problems = [];
+    const add = (path, message) => {
+        if (!problems.some(problem => problem.path === path))
+            problems.push({
+                path: path,
+                message: message
+            });
+    };
 
     for (const setting of settings) {
         const parts = setting.path.split(".");
@@ -158,19 +176,37 @@ function validateOverridesFor(values, settings) {
                 break;
 
             cursor = cursor[part];
-            if (!isTable(cursor))
-                return `Invalid object for ${prefix}.`;
+            if (!isTable(cursor)) {
+                add(prefix, `Invalid object for ${prefix}.`);
+                break;
+            }
         }
 
         const configured = lookup(values, setting.path);
         if (configured.found && !validateValue(setting, configured.value))
-            return `Invalid value for ${setting.path}.`;
+            add(setting.path, `Invalid value for ${setting.path}. It takes ${expectation(setting)}.`);
     }
 
-    return "";
+    return problems;
 }
 
-// The first problem with switching to schema `candidate` while the config holds
+// The problems with `values` against `settings` in one line, or "".
+function validateOverridesFor(values, settings) {
+    if (!isTable(values))
+        return "The configuration root must be a TOML table.";
+    return overrideProblems(values, settings).map(problem => problem.message).join(" ");
+}
+
+// `values` without the ones that do not fit `settings`, whose settings then
+// take their defaults.
+function validOverrides(values, settings) {
+    const next = clone(values);
+    for (const problem of overrideProblems(values, settings))
+        remove(next, problem.path);
+    return next;
+}
+
+// The problems with switching to schema `candidate` while the config holds
 // `values` at `version`, or "".
 function schemaCompatibilityError(candidate, values, version) {
     if (version > candidate.version)
