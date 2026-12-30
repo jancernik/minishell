@@ -13,7 +13,7 @@ qs kill -p ~/minishell && ~/minishell-dev/run.sh     # try the worktree
 ~/minishell/run.sh --restart                          # back to the usual shell
 ```
 
-A running shell cannot load an inline component (`component Name: …`) that is new in a file it has already loaded. It reports `Name is not a type` and keeps the previous version until it restarts.
+A running shell cannot load an inline component (`component Name: …`) that is new in a file it has already loaded. It reports `Name is not a type` and keeps the previous version until it restarts. A new file in a folder it already uses fails the same way when it arrives together with the code that uses it. Bring the file in first, wait for the reload, then bring in the rest.
 
 ## Checks
 

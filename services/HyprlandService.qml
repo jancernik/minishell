@@ -11,6 +11,7 @@ Singleton {
     id: root
 
     readonly property var workspaces: Hyprland.workspaces
+    readonly property string focusedMonitorName: Hyprland.focusedMonitor?.name ?? ""
     readonly property int attentionResolveInterval: 50
     readonly property int attentionResolveRetries: 12
 
@@ -24,6 +25,8 @@ Singleton {
     property var coveredMonitors: ({})
     // Ids of the workspaces that hold a window.
     property var occupiedWorkspaces: []
+    // The windows on ordinary workspaces, as HyprlandLogic.windows() gives them.
+    property var windows: []
     readonly property bool coverageKnown: !coverageProbe.busy && !coverageTimer.running
 
     function workspaceOccupied(workspaceId: int): bool {
@@ -260,10 +263,12 @@ Singleton {
     function updateCoverage(text: string): void {
         let covered = null;
         let occupied = [];
+        let windows = [];
         try {
             const state = JSON.parse(text);
             covered = HyprlandLogic.coverage(state);
             occupied = HyprlandLogic.occupied(state);
+            windows = HyprlandLogic.windows(state);
         } catch (error) {
             return;
         }
@@ -271,6 +276,8 @@ Singleton {
             return;
         if (!Lists.same(root.occupiedWorkspaces, occupied))
             root.occupiedWorkspaces = occupied;
+        if (JSON.stringify(root.windows) !== JSON.stringify(windows))
+            root.windows = windows;
         const names = new Set(Object.keys(covered).concat(Object.keys(root.coveredMonitors)));
         if ([...names].some(name => covered[name] !== root.coveredMonitors[name]))
             root.coveredMonitors = covered;

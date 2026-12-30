@@ -83,4 +83,89 @@ TestCase {
         }), [1, 4]);
         compare(HyprlandLogic.occupied(null), []);
     }
+
+    function placed(address, workspace, at, size, extra) {
+        return Object.assign({
+            address,
+            title: address,
+            workspace: {
+                id: workspace
+            },
+            monitor: 0,
+            at,
+            size,
+            focusHistoryID: 0
+        }, extra ?? {});
+    }
+
+    function screen(extra) {
+        return Object.assign({
+            id: 0,
+            x: 1000,
+            y: 0,
+            width: 2000,
+            height: 1100,
+            scale: 1,
+            transform: 0,
+            reserved: [0, 100, 0, 0]
+        }, extra ?? {});
+    }
+
+    function test_windowsArePlacedWithinTheUsableArea() {
+        const windows = HyprlandLogic.windows({
+            clients: [placed("0xa", 2, [2000, 600], [1000, 500])],
+            monitors: [screen()]
+        });
+        compare(windows.length, 1);
+        compare(windows[0].workspace, 2);
+        compare([windows[0].x, windows[0].y, windows[0].width, windows[0].height], [0.5, 0.5, 0.5, 0.5]);
+    }
+
+    function test_usableAreaFollowsScaleAndRotation() {
+        const area = HyprlandLogic.usableArea(screen({
+            scale: 2,
+            transform: 1,
+            reserved: [0, 50, 0, 0]
+        }));
+        compare([area.x, area.y, area.width, area.height], [1000, 50, 550, 950]);
+    }
+
+    function test_windowsAreOrderedFromTheLowestUp() {
+        const at = [1000, 100];
+        const size = [100, 100];
+        const windows = HyprlandLogic.windows({
+            clients: [placed("full", 1, at, size, {
+                    fullscreen: 2,
+                    focusHistoryID: 5
+                }), placed("floating", 1, at, size, {
+                    floating: true,
+                    focusHistoryID: 4
+                }), placed("recent", 1, at, size), placed("older", 1, at, size, {
+                    focusHistoryID: 3
+                })],
+            monitors: [screen()]
+        });
+        compare(windows.map(window => window.address), ["older", "recent", "floating", "full"]);
+    }
+
+    function test_hiddenAndSpecialWindowsAreLeftOut() {
+        const at = [1000, 100];
+        const size = [100, 100];
+        const special = placed("special", 1, at, size, {
+            workspace: {
+                name: "special:chat"
+            }
+        });
+        const grouped = placed("grouped", 1, at, size, {
+            hidden: true
+        });
+        const elsewhere = placed("elsewhere", 1, at, size, {
+            monitor: 7
+        });
+        compare(HyprlandLogic.windows({
+            clients: [special, grouped, elsewhere, null],
+            monitors: [screen()]
+        }), []);
+        compare(HyprlandLogic.windows(null), []);
+    }
 }
