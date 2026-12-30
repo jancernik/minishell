@@ -384,6 +384,12 @@ ShellRoot {
             }
 
             GlobalShortcut {
+                name: "volumeLimit"
+                description: "Show the volume when it is already at its lowest or highest"
+                onPressed: AudioService.showLimit("output")
+            }
+
+            GlobalShortcut {
                 name: "powerToggle"
                 description: "Toggle the minishell power menu on the focused monitor"
                 onPressed: LiquidRegistry.toggle("power", "")

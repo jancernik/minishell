@@ -153,6 +153,28 @@ TestCase {
         compare(OsdService.levelRequests[0].payload.value, 60);
     }
 
+    function test_aLevelAtItsLimitShowsOnRequest() {
+        const speakers = node("Speakers", true);
+        speakers.audio.volume = 1;
+        Pipewire.nodes.values = [speakers];
+        Pipewire.defaultAudioSink = speakers;
+        Pipewire.ready = true;
+        const backend = createTemporaryObject(backendComponent, scene);
+        tryVerify(() => backend.sinkLevelReady, 1000);
+        compare(OsdService.levelRequests.length, 0);
+        verify(backend.showLimit("output"));
+        compare(OsdService.levelRequests[0].payload.value, 100);
+        speakers.audio.volume = 0;
+        OsdService.reset();
+        verify(backend.showLimit("output"));
+        compare(OsdService.levelRequests[0].payload.value, 0);
+        speakers.audio.volume = 0.5;
+        OsdService.reset();
+        verify(!backend.showLimit("output"));
+        verify(!backend.showLimit("input"));
+        compare(OsdService.levelRequests.length, 0);
+    }
+
     function test_duplicateDeviceNamesStayDistinctWithoutVisiblePrefix() {
         const first = node("speaker-a", true);
         const second = node("speaker-b", true);

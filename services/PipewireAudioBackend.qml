@@ -155,7 +155,14 @@ Item {
             root.sourceVolume = volume;
             root.sourceMuted = muted;
         }
-        const percent = AudioLogic.percent(volume);
+        root.showLevel(kind);
+    }
+
+    function showLevel(kind: string): void {
+        const output = kind === "output";
+        const audio = (output ? root.sink : root.source).audio;
+        const muted = audio.muted;
+        const percent = AudioLogic.percent(audio.volume);
         OsdService.showLevel({
             key: AudioLogic.osdKey(output ? "volume" : "microphone"),
             label: output ? "Volume" : "Microphone",
@@ -166,6 +173,21 @@ Item {
             muted,
             storedValue: percent
         });
+    }
+
+    // Shows a level that is at its limit. A key press that cannot change it
+    // reports no change, so its binding asks for this.
+    function showLimit(kind: string): bool {
+        const node = kind === "output" ? root.sink : root.source;
+        const volume = node?.audio?.volume;
+        const validKind = kind === "output" || kind === "input";
+        if (!Pipewire.ready || !validKind || !node?.ready || !Number.isFinite(volume))
+            return false;
+        const percent = AudioLogic.percent(volume);
+        if (percent > 0 && percent < 100)
+            return false;
+        root.showLevel(kind);
+        return true;
     }
 
     function list(kind: string): string {

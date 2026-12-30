@@ -201,6 +201,13 @@ qs ipc -p ~/minishell call audio toggleInputMute
 
 `setOutput` and `setInput` submit a preference. The OSD reports only a confirmed default change. Changes from other PipeWire clients are observed too. Volume adjustments are clamped to 0–100%, and the list commands return `[]` when PipeWire is unavailable.
 
+A volume key pressed at 0 or 100% changes nothing, so PipeWire reports nothing to show. A second binding on the same keys shows the level then, and does nothing in between:
+
+```lua
+hl.bind("XF86AudioRaiseVolume", hl.dsp.global("quickshell:volumeLimit"), { locked = true, repeating = true })
+hl.bind("XF86AudioLowerVolume", hl.dsp.global("quickshell:volumeLimit"), { locked = true, repeating = true })
+```
+
 Hyprland keybindings should call `~/.scripts/audio-cycle.sh` directly, not shell IPC, so cycling never depends on the shell. It is PipeWire-only (requires `pw-dump`, `jq`, and `wpctl`), reads JSON to sort devices by node name, and silently does nothing with zero or one device or no server. The shell observes the confirmed switch and shows the OSD on its own:
 
 ```lua

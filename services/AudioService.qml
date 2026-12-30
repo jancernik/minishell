@@ -41,6 +41,10 @@ Singleton {
         return backend ? backend.adjust(kind, delta) : false;
     }
 
+    function showLimit(kind: string): bool {
+        return backend ? backend.showLimit(kind) : false;
+    }
+
     function toggleMute(kind: string): bool {
         return backend ? backend.toggleMute(kind) : false;
     }
