@@ -10,6 +10,9 @@ Item {
 
     required property ShellScreen screen
 
+    // The dot of the workspace on screen was clicked.
+    signal currentActivated(bool touch)
+
     readonly property int activeWorkspaceId: HyprlandService.activeWorkspaceIdFor(screen)
     // split-monitor-workspaces assigns each monitor a contiguous ID block.
     readonly property int workspaceBase: {
@@ -170,7 +173,12 @@ Item {
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
 
-            onClicked: HyprlandService.focusWorkspace(workspaceId)
+            onClicked: mouse => {
+                if (active)
+                    root.currentActivated(mouse.source !== Qt.MouseEventNotSynthesized);
+                else
+                    HyprlandService.focusWorkspace(workspaceId);
+            }
 
             Behavior on x {
                 enabled: !Config.applyingValues

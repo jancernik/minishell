@@ -3,7 +3,7 @@
 A small Quickshell shell for Hyprland. It provides:
 
 - a top bar with a centered clock, transparent or joined to the liquid field;
-- a per-monitor five-workspace indicator;
+- a per-monitor five-workspace indicator, with a preview of the windows on each workspace;
 - right side status icons for Bluetooth, network, volume, and battery;
 - separate radii for the display, for surfaces, and for the joins between them;
 - persistent, schema-backed settings with live preview;
@@ -103,6 +103,29 @@ format = "12-hour"
 Both the schema and TOML file are watched. Invalid TOML leaves the last valid configuration active. A value that does not fit its setting falls back to that setting's default while the rest of the file applies. Either way the settings window shows the error and takes no edits until the file is fixed. A schema change that conflicts with the current values remains pending until they become compatible. UI saves use atomic replacement and rewrite the complete file in canonical schema order with generated descriptions. Custom comments and formatting remain untouched during text-only editing, but a later UI save replaces them with the canonical form.
 
 The supported TOML surface covers table headers, dotted or quoted keys, booleans, finite numbers, basic and literal strings, and single-line arrays. Duplicate keys, multiline strings, inline tables, and array tables are rejected explicitly because schema-backed settings are scalar. Unknown keys and tables using supported values survive canonical UI rewrites.
+
+### Workspace preview
+
+Clicking the dot of the workspace on screen shows the monitor's workspaces with a picture of each window. Left and Right move between them, Enter or a number goes to one, and Escape closes the preview. Over a fullscreen window the bar comes into view with it. The pictures are taken when it opens. The global shortcut `quickshell:workspacesToggle` toggles it on the focused monitor.
+
+With [split-monitor-workspaces](https://github.com/zjeffer/split-monitor-workspaces), the key of the workspace on screen can open it. This leaves a key alone while a special workspace is open, which it closes:
+
+```lua
+local function go_or_show(n)
+  local go = smw.workspace(n)
+  return function()
+    local special = hl.get_active_special_workspace()
+    local before = hl.get_active_workspace()
+    go()
+    local after = hl.get_active_workspace()
+    if not special and before and after and before.id == after.id then
+      hl.dispatch(hl.dsp.global("quickshell:workspacesToggle"))
+    end
+  end
+end
+
+hl.bind("SUPER + 1", go_or_show("1"))
+```
 
 ## Appearance
 

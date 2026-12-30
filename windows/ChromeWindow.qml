@@ -22,7 +22,11 @@ LiquidSurface {
     property string barPeekMonitor: ""
     // A fullscreen window covers the top layer, and the bar with it.
     readonly property bool barCovered: HyprlandService.monitorCovered(root.monitorName)
-    readonly property bool barPeekRequested: root.barPeekMonitor !== "" && root.barPeekMonitor === root.monitorName
+    // The workspace preview hangs from the bar, so it brings the bar into view.
+    readonly property bool barPeekRequested: {
+        const chosen = root.barPeekMonitor !== "" && root.barPeekMonitor === root.monitorName;
+        return chosen || workspacePreview.open;
+    }
     // A peek only lifts a bar that is out of view.
     readonly property bool barPeeking: root.barPeekRequested && (root.barHidden || root.barCovered)
     // Set while the bar is above windows, through the slide out after a peek.
@@ -139,7 +143,8 @@ LiquidSurface {
     }
 
     contactY: Theme.barSolid ? root.barHeight : 0
-    fullScreenInput: indicatorDrawers.dismissal.capturesOutside || notificationDrawer.dismissal.capturesOutside
+    fullScreenInput: root.barDrawers.some(drawer => drawer.dismissal.capturesOutside)
+    readonly property var barDrawers: [indicatorDrawers, notificationDrawer, workspacePreview]
     maxShapes: 8 - (LiquidRegistry.modalActiveFor(root.monitorName) ? 1 : 0) - (osdPresented ? 1 : 0)
     maxInputRegions: maxShapes
     property var paintedOccluders: []
@@ -229,6 +234,7 @@ LiquidSurface {
             screen: root.screen
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
+            onCurrentActivated: touch => workspacePreview.toggleFromPointer(touch)
         }
 
         Clock {
@@ -266,14 +272,16 @@ LiquidSurface {
         }
     }
 
-    // The indicator drawer and the notification center close each other.
+    // The bar's drawers close each other.
     IndicatorDrawers {
         id: indicatorDrawers
         triggerHovered: barHover.hovered
         triggers: statusIcons
         onOpenChanged: {
-            if (open)
-                notificationDrawer.centerOpen = false;
+            if (!open)
+                return;
+            notificationDrawer.centerOpen = false;
+            workspacePreview.hide();
         }
     }
 
@@ -282,8 +290,22 @@ LiquidSurface {
         monitorName: root.monitorName
         triggerHovered: barHover.hovered
         onCenterOpenChanged: {
-            if (centerOpen)
-                indicatorDrawers.hide();
+            if (!centerOpen)
+                return;
+            indicatorDrawers.hide();
+            workspacePreview.hide();
+        }
+    }
+
+    WorkspacePreview {
+        id: workspacePreview
+        triggerHovered: barHover.hovered
+        triggers: workspaceRow
+        onOpenChanged: {
+            if (!open)
+                return;
+            indicatorDrawers.hide();
+            notificationDrawer.centerOpen = false;
         }
     }
 
@@ -291,18 +313,16 @@ LiquidSurface {
     // click closes that drawer, or ends the typing in a popup, and reaches
     // nothing else.
     MouseArea {
-        readonly property var drawers: [indicatorDrawers, notificationDrawer]
-
         z: -1
         anchors.fill: parent
         enabled: root.fullScreenInput
         hoverEnabled: true
         onPositionChanged: mouse => {
-            for (const drawer of drawers)
+            for (const drawer of root.barDrawers)
                 drawer.dismissal.pointerMoved(Qt.point(mouse.x, mouse.y));
         }
         onPressed: mouse => {
-            const capturing = drawers.filter(drawer => drawer.dismissal.capturesOutside);
+            const capturing = root.barDrawers.filter(drawer => drawer.dismissal.capturesOutside);
             const overDrawer = capturing.some(drawer => drawer.covers(Qt.point(mouse.x, mouse.y)));
             mouse.accepted = !overDrawer && mouse.y >= bar.y + bar.height;
             if (!mouse.accepted)
