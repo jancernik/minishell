@@ -13,6 +13,8 @@ qs kill -p ~/minishell && ~/minishell-dev/run.sh     # try the worktree
 ~/minishell/run.sh --restart                          # back to the usual shell
 ```
 
+A running shell cannot load an inline component (`component Name: …`) that is new in a file it has already loaded. It reports `Name is not a type` and keeps the previous version until it restarts.
+
 ## Checks
 
 Run `make check` before committing. It runs three steps, each also available as its own target, and changes no files:

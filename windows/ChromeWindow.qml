@@ -251,23 +251,19 @@ LiquidSurface {
 
     // The corner strips are windows of their own and can appear later than the
     // bar, so the bar brings its own corners.
-    component Corner: ScreenCornerMask {
-        anchors.top: parent.top
-        width: ScreenShape.radius
-        height: ScreenShape.radius
-        radius: ScreenShape.radius
-        color: Theme.corner
-        visible: ScreenShape.radius > 0 && !root.barCovered
-    }
+    Repeater {
+        model: [ScreenCornerMask.TopLeft, ScreenCornerMask.TopRight]
 
-    Corner {
-        anchors.left: parent.left
-        corner: ScreenCornerMask.TopLeft
-    }
-
-    Corner {
-        anchors.right: parent.right
-        corner: ScreenCornerMask.TopRight
+        delegate: ScreenCornerMask {
+            required property int modelData
+            x: modelData === ScreenCornerMask.TopRight ? parent.width - width : 0
+            width: ScreenShape.radius
+            height: ScreenShape.radius
+            radius: ScreenShape.radius
+            corner: modelData
+            color: Theme.corner
+            visible: ScreenShape.radius > 0 && !root.barCovered
+        }
     }
 
     // The indicator drawer and the notification center close each other.
