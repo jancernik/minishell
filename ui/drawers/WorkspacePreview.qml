@@ -87,6 +87,7 @@ LiquidDrawerGroup {
     alignment: Qt.AlignLeft
     emergeWidth: triggers.width
 
+    onOpenChanged: HyprlandService.takeWorkspaceKeys(root.open)
     onCurrentChanged: root.leave(root.current)
     onElsewhereChanged: {
         if (root.elsewhere)
@@ -98,6 +99,20 @@ LiquidDrawerGroup {
             return;
         root.choose(number - 1);
         event.accepted = true;
+    }
+
+    Connections {
+        target: HyprlandService
+        enabled: !root.elsewhere
+
+        function onWorkspaceKeyPressed(number: int): void {
+            if (root.open)
+                root.choose(number - 1);
+            else if (number - 1 === root.current)
+                root.toggleFromKeyboard();
+            else if (number <= root.count)
+                HyprlandService.focusWorkspace(root.triggers.workspaceId(number - 1));
+        }
     }
 
     Shortcut {

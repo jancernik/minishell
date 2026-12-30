@@ -89,3 +89,9 @@ function instantSwitch(workspaceId, animation) {
     const focus = `hl.dispatch(hl.dsp.focus({ workspace = ${workspaceId} }))`;
     return `${off} ${focus} hl.timer(function() ${animation} end, { timeout = 60, type = "oneshot" })`;
 }
+
+// The number in a key binding's event for this shell, or 0 for any other event.
+function workspaceKey(data) {
+    const match = /^minishell-workspace:([1-9])$/.exec(data ?? "");
+    return match ? Number(match[1]) : 0;
+}

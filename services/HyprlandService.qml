@@ -30,6 +30,13 @@ Singleton {
     // How Hyprland rounds windows and animates workspaces, read by refreshStyle().
     property real windowRounding: 0
     property string workspaceAnimation: ""
+    // The key of the workspace on screen was pressed, or any workspace key while
+    // they are taken. `number` is the key's.
+    signal workspaceKeyPressed(int number)
+    // Different each time the keys are taken, and 0 while they are not.
+    property int workspaceKeysTaken: 0
+    property int workspaceKeysSequence: 0
+
     readonly property bool coverageKnown: !coverageProbe.busy && !coverageTimer.running
 
     function workspaceOccupied(workspaceId: int): bool {
@@ -300,6 +307,12 @@ Singleton {
         Quickshell.execDetached(["hyprctl", "eval", code]);
     }
 
+    // Has the workspace keys come here in place of switching.
+    function takeWorkspaceKeys(taken: bool): void {
+        root.workspaceKeysTaken = taken ? ++root.workspaceKeysSequence : 0;
+        workspaceKeysWriter.request();
+    }
+
     function refreshStyle(): void {
         styleProbe.request();
     }
@@ -312,6 +325,15 @@ Singleton {
         } catch (error) {
             root.workspaceAnimation = "";
         }
+    }
+
+    // Tells the key bindings through a variable they read. A binding takes the
+    // keys back when it still has the same value a moment after a key.
+    ProbeProcess {
+        id: workspaceKeysWriter
+
+        command: ["hyprctl", "eval", `MinishellTakesWorkspaceKeys = ${root.workspaceKeysTaken || false}`]
+        stdout: StdioCollector {}
     }
 
     ProbeProcess {
@@ -366,6 +388,13 @@ Singleton {
                 return;
             }
 
+            if (event.name === "custom") {
+                const number = HyprlandLogic.workspaceKey(event.data);
+                if (number > 0)
+                    root.workspaceKeyPressed(number);
+                return;
+            }
+
             if (event.name === "urgent") {
                 root.queueAttention(event.data);
                 return;
@@ -397,6 +426,7 @@ Singleton {
     }
 
     Component.onCompleted: {
+        workspaceKeysWriter.request();
         Hyprland.refreshMonitors();
         Hyprland.refreshWorkspaces();
         Hyprland.refreshToplevels();

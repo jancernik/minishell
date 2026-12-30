@@ -204,4 +204,12 @@ TestCase {
         const restore = code.indexOf("hl.timer(function() RESTORE end");
         verify(off >= 0 && off < focus && focus < restore);
     }
+
+    function test_onlyWorkspaceKeysOfThisShellAreRead() {
+        compare(HyprlandLogic.workspaceKey("minishell-workspace:3"), 3);
+        compare(HyprlandLogic.workspaceKey("minishell-workspace:0"), 0);
+        compare(HyprlandLogic.workspaceKey("minishell-workspace:12"), 0);
+        compare(HyprlandLogic.workspaceKey("other:3"), 0);
+        compare(HyprlandLogic.workspaceKey(undefined), 0);
+    }
 }

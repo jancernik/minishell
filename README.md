@@ -108,18 +108,30 @@ The supported TOML surface covers table headers, dotted or quoted keys, booleans
 
 Clicking the dot of the workspace on screen shows the monitor's workspaces with a picture of each window. Left and Right move between them, Enter or a number goes to one, and Escape closes the preview. Over a fullscreen window the bar comes into view with it. The pictures are taken when it opens. A workspace chosen here grows from its picture to the whole screen, in place of Hyprland's own animation, which the shell turns off for that one switch. The wallpaper in the pictures comes from [awww](https://codeberg.org/LGFae/awww), and without it they have a plain background. The global shortcut `quickshell:workspacesToggle` toggles it on the focused monitor.
 
-With [split-monitor-workspaces](https://github.com/zjeffer/split-monitor-workspaces), the key of the workspace on screen can open it. This leaves a key alone while a special workspace is open, which it closes:
+With [split-monitor-workspaces](https://github.com/zjeffer/split-monitor-workspaces), the key of the workspace on screen can open it. The binding sends the shell the key's number. While the preview is open the shell sets `MinishellTakesWorkspaceKeys` to get every workspace key, so the picture grows, and a key nobody answers switches as usual. With a special workspace open, the key only closes that. The binding does not use the global shortcut, because Hyprland then runs its function again when the key is released:
 
 ```lua
 local function go_or_show(n)
   local go = smw.workspace(n)
+  local tell = hl.dsp.event("minishell-workspace:" .. n)
   return function()
+    local taken = MinishellTakesWorkspaceKeys
+    if taken then
+      hl.dispatch(tell)
+      hl.timer(function()
+        if MinishellTakesWorkspaceKeys == taken then
+          MinishellTakesWorkspaceKeys = false
+          go()
+        end
+      end, { timeout = 250, type = "oneshot" })
+      return
+    end
     local special = hl.get_active_special_workspace()
     local before = hl.get_active_workspace()
     go()
     local after = hl.get_active_workspace()
     if not special and before and after and before.id == after.id then
-      hl.dispatch(hl.dsp.global("quickshell:workspacesToggle"))
+      hl.dispatch(tell)
     end
   end
 end
