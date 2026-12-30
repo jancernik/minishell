@@ -297,10 +297,20 @@ LiquidSurface {
         }
     }
 
+    // Where a workspace's picture grows, above the panels and below the bar.
+    Item {
+        id: workspaceStage
+        z: bar.z - 1
+        y: root.barHeight
+        width: root.width
+        height: root.height - y
+    }
+
     WorkspacePreview {
         id: workspacePreview
         triggerHovered: barHover.hovered
         triggers: workspaceRow
+        stage: workspaceStage
         onOpenChanged: {
             if (!open)
                 return;

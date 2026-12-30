@@ -8,19 +8,30 @@ import qs.theme
 import qs.ui.components
 
 // A still picture of a window, taken when this is created. A window on a hidden
-// workspace does not redraw itself, so its last picture is all there is.
+// workspace does not redraw itself, so its last picture is all there is. A
+// window can be transparent, so the blurred wallpaper shows through it.
 ClippingRectangle {
     id: root
 
     required property string address
+    // The blurred wallpaper of the whole monitor, and the part behind the window.
+    required property Item backdrop
+    required property rect backdropArea
     property int attempts: 0
     property bool asking: true
 
-    radius: 3
-    color: UiPalette.raised
+    color: backdrop === null ? UiPalette.raised : "transparent"
 
-    // Drawn at half the window's size and reduced from there with mipmaps, so
-    // text stays readable instead of breaking up.
+    ShaderEffectSource {
+        anchors.fill: parent
+        visible: root.backdrop !== null
+        sourceItem: root.backdrop
+        sourceRect: root.backdropArea
+        smooth: true
+    }
+
+    // Drawn at half the window's size or more and reduced from there with
+    // mipmaps, so text stays readable instead of breaking up.
     ScreencopyView {
         id: view
         width: Math.max(root.width, sourceSize.width / 2)

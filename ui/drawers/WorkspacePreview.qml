@@ -8,7 +8,8 @@ import qs.theme
 // The workspaces of one monitor side by side, under their dots in the bar. It
 // opens from the key or the dot of the workspace on screen. Left and Right move
 // between workspaces, and Enter or a number goes to one. Going to a workspace or
-// another monitor in any way closes it.
+// another monitor in any way closes it. A picture chosen here grows into its
+// workspace, in place of Hyprland's own animation.
 LiquidDrawerGroup {
     id: root
 
@@ -16,9 +17,17 @@ LiquidDrawerGroup {
     readonly property alias dismissal: closing
     // The bar's workspace dots.
     required property var triggers
+    // The area windows can use, for a picture that grows into its workspace.
+    required property Item stage
     readonly property int count: Theme.workspacesPerMonitor
     readonly property int current: triggers.activeIndex
-    readonly property bool elsewhere: HyprlandService.focusedMonitorName !== LiquidRegistry.monitorName(liquidSurface)
+    readonly property string monitorName: LiquidRegistry.monitorName(liquidSurface)
+    // Not over a fullscreen window, which covers the stage.
+    readonly property bool grows: {
+        const possible = UiMetrics.animate && HyprlandService.workspaceAnimation !== "";
+        return possible && !HyprlandService.monitorCovered(root.monitorName);
+    }
+    readonly property bool elsewhere: HyprlandService.focusedMonitorName !== monitorName
     readonly property size screenSize: Qt.size(Math.max(1, sceneWidth), Math.max(1, sceneHeight - contactY))
     readonly property real tileWidth: {
         const room = root.sceneWidth * 0.94 - UiMetrics.drawerPadding * 2 - UiMetrics.gap * (root.count - 1);
@@ -48,15 +57,27 @@ LiquidDrawerGroup {
 
     function reveal(): void {
         HyprlandService.refreshCoverage();
+        HyprlandService.refreshStyle();
+        WallpaperService.refresh();
         root.showPane("workspaces", root.triggers.width / 2);
+    }
+
+    // The monitor's workspace changed, or the focus went to another monitor.
+    function leave(): void {
+        root.hide();
+        for (let index = 0; index < root.count; index++)
+            (tileRepeater.itemAt(index) as WorkspaceTile)?.settle();
     }
 
     function choose(index: int): void {
         if (index < 0 || index >= root.count)
             return;
+        const tile = tileRepeater.itemAt(index) as WorkspaceTile;
+        if (index !== root.current && root.grows)
+            tile.grow();
+        else if (index !== root.current)
+            HyprlandService.focusWorkspace(tile.workspaceId);
         root.hide();
-        if (index !== root.current)
-            HyprlandService.focusWorkspace(root.triggers.workspaceId(index));
     }
 
     presentationId: "shell-workspaces"
@@ -65,10 +86,10 @@ LiquidDrawerGroup {
     alignment: Qt.AlignLeft
     emergeWidth: triggers.width
 
-    onCurrentChanged: root.hide()
+    onCurrentChanged: root.leave()
     onElsewhereChanged: {
         if (root.elsewhere)
-            root.hide();
+            root.leave();
     }
     Keys.onPressed: event => {
         const number = event.key - Qt.Key_0;
@@ -82,6 +103,14 @@ LiquidDrawerGroup {
         sequence: "Escape"
         enabled: root.presented
         onActivated: root.hide()
+    }
+
+    WorkspaceBackdrop {
+        id: wallpaper
+        image: WallpaperService.imageFor(root.monitorName)
+        screenSize: Qt.size(Math.max(1, root.sceneWidth), Math.max(1, root.sceneHeight))
+        barHeight: root.contactY
+        detailed: root.presented || tiles.growing
     }
 
     LiquidDismissal {
@@ -98,6 +127,8 @@ LiquidDrawerGroup {
 
         Row {
             id: tiles
+
+            readonly property bool growing: children.some(tile => tile.growing === true)
 
             function focusTile(index: int): void {
                 tileRepeater.itemAt(index)?.forceActiveFocus(Qt.TabFocusReason);
@@ -119,8 +150,11 @@ LiquidDrawerGroup {
                     current: index === root.current
                     pictures: root.presented
                     pictureHeight: root.pictureHeight
+                    backdrop: wallpaper
+                    stage: root.stage
                     width: root.tileWidth
                     onClicked: root.choose(index)
+                    onCovered: HyprlandService.switchInstantly(workspaceId)
                     Keys.onLeftPressed: tiles.focusTile(Math.max(0, index - 1))
                     Keys.onRightPressed: tiles.focusTile(Math.min(root.count - 1, index + 1))
                     Keys.onReturnPressed: root.choose(index)

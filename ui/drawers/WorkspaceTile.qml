@@ -2,13 +2,13 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls.Basic as Controls
-import Quickshell
 import qs.services
 import qs.theme
 import qs.ui.components
 
-// One workspace in the preview: its windows in their places, its number and
-// the window used last. The workspace on screen takes the selected fill.
+// One workspace in the preview. The workspace on screen takes the selected fill.
+// grow() enlarges the picture over `stage` until it covers it, and `covered` then
+// asks for the workspace itself. settle() gives its place to what is below.
 Controls.AbstractButton {
     id: root
 
@@ -19,13 +19,37 @@ Controls.AbstractButton {
     required property real pictureHeight
     // Whether to hold pictures of the windows. They take graphics memory.
     required property bool pictures
+    required property WorkspaceBackdrop backdrop
+    // The area windows can use, above everything but the bar.
+    required property Item stage
     readonly property var windows: HyprlandService.windows.filter(window => window.workspace === workspaceId)
-    readonly property bool attention: !current && HyprlandService.isWorkspaceAttention(workspaceId)
-    readonly property var latest: windows.slice().sort((a, b) => a.focusOrder - b.focusOrder)[0] ?? null
+    readonly property bool growing: root._growing
+    property bool _growing: false
+    // From the picture's place in the tile to all of the stage.
+    property real _progress: 0
+    property point _start: Qt.point(0, 0)
+
+    signal covered
+
+    function grow(): void {
+        root._start = frame.mapToItem(root.stage, 0, 0);
+        root._progress = 0;
+        root._growing = true;
+        growth.restart();
+    }
+
+    // Lets go of the picture: its workspace is there, or another one was chosen
+    // on the way.
+    function settle(): void {
+        growth.stop();
+        unanswered.stop();
+        if (root._growing)
+            handover.restart();
+    }
 
     padding: UiMetrics.gap
     Accessible.name: "Workspace " + number
-    Accessible.description: latest?.title ?? "Empty"
+    Accessible.description: windows.map(window => window.title).join(", ") || "Empty"
 
     background: UiTonalFill {
         radius: UiMetrics.cardRadius
@@ -46,56 +70,68 @@ Controls.AbstractButton {
     }
 
     contentItem: Item {
-        implicitHeight: root.pictureHeight + UiMetrics.gap + caption.implicitHeight
+        id: frame
 
-        Rectangle {
-            id: screen
-            width: parent.width
-            height: root.pictureHeight
-            radius: UiMetrics.iconRadius
-            color: UiPalette.surface
-            clip: true
+        implicitHeight: root.pictureHeight
 
-            Repeater {
-                model: ScriptModel {
-                    values: root.pictures ? root.windows : []
-                    objectProp: "address"
-                }
+        // While growing it has the stage's size and is scaled down, so only the
+        // scale changes from frame to frame.
+        WorkspacePicture {
+            id: picture
 
-                delegate: WindowPicture {
-                    required property var modelData
-                    address: modelData.address
-                    x: modelData.x * screen.width
-                    y: modelData.y * screen.height
-                    width: modelData.width * screen.width
-                    height: modelData.height * screen.height
-                }
-            }
+            readonly property real fromScale: frame.width / Math.max(1, root.stage.width)
+            readonly property real shownScale: fromScale + (1 - fromScale) * root._progress
+
+            parent: root._growing ? root.stage : frame
+            x: root._growing ? root._start.x * (1 - root._progress) : 0
+            y: root._growing ? root._start.y * (1 - root._progress) : 0
+            width: root._growing ? root.stage.width : frame.width
+            height: root._growing ? root.stage.height : frame.height
+            scale: root._growing ? shownScale : 1
+            transformOrigin: Item.TopLeft
+            radius: root._growing ? UiMetrics.iconRadius * (1 - root._progress) / shownScale : UiMetrics.iconRadius
+            windows: root.pictures || root._growing ? root.windows : []
+            backdrop: root.backdrop
         }
-        Row {
-            id: caption
-            anchors.bottom: parent.bottom
-            x: 2
-            width: parent.width - 4
-            spacing: UiMetrics.gap
+    }
 
-            UiText {
-                id: numberText
-                variant: "value"
-                text: String(root.number)
-                color: {
-                    if (root.attention)
-                        return UiPalette.attention;
-                    return root.current ? UiPalette.foreground : UiPalette.muted;
-                }
-            }
-            UiText {
-                width: parent.width - numberText.width - parent.spacing
-                variant: "detail"
-                wrapMode: Text.NoWrap
-                elide: Text.ElideRight
-                text: root.latest?.title ?? ""
-                color: root.current ? UiPalette.foreground : UiPalette.quiet
+    NumberAnimation {
+        id: growth
+        target: root
+        property: "_progress"
+        to: 1
+        duration: UiMetrics.layoutDuration * 1.25
+        easing.type: Easing.BezierSpline
+        easing.bezierCurve: UiMetrics.motionCurve
+        onFinished: {
+            root.covered();
+            unanswered.restart();
+        }
+    }
+
+    // Hyprland did not go there.
+    Timer {
+        id: unanswered
+        interval: 500
+        onTriggered: root.settle()
+    }
+
+    SequentialAnimation {
+        id: handover
+
+        // Until the workspace below has been drawn.
+        PauseAnimation {
+            duration: 40
+        }
+        UiNumberMotion {
+            target: picture
+            property: "opacity"
+            to: 0
+        }
+        ScriptAction {
+            script: {
+                root._growing = false;
+                picture.opacity = 1;
             }
         }
     }
