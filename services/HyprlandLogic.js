@@ -44,7 +44,7 @@ function windows(state) {
             address: client.address,
             title: client.title ?? "",
             workspace: client.workspace.id,
-            focusOrder: client.focusHistoryID ?? 0,
+            fullscreen: client.fullscreen === 2,
             x: (client.at[0] - usable.x) / usable.width,
             y: (client.at[1] - usable.y) / usable.height,
             width: client.size[0] / usable.width,
@@ -66,4 +66,26 @@ function usableArea(monitor) {
         width: Math.max(1, width - left - right),
         height: Math.max(1, height - top - bottom)
     };
+}
+
+// The Lua call that sets the workspace animation as it is now, from the answer
+// of `hyprctl -j animations`. Empty when it is off, inherited or unknown, or
+// when a name holds anything a quoted Lua string could not.
+function workspaceAnimation(answer) {
+    const animation = answer?.[0]?.find?.(entry => entry?.name === "workspaces");
+    if (!animation?.enabled || !animation.overridden || !(animation.speed > 0))
+        return "";
+    const plain = text => /^[\w .%-]*$/.test(text ?? "");
+    if (!plain(animation.bezier) || !plain(animation.style))
+        return "";
+    const values = [`speed = ${animation.speed}`, `bezier = "${animation.bezier}"`, `style = "${animation.style}"`];
+    return `hl.animation({ leaf = "workspaces", enabled = true, ${values.join(", ")} })`;
+}
+
+// Lua that goes to a workspace without its animation, once. Hyprland reads the
+// animation again while it switches, so it gets it back a moment later.
+function instantSwitch(workspaceId, animation) {
+    const off = 'hl.animation({ leaf = "workspaces", enabled = false })';
+    const focus = `hl.dispatch(hl.dsp.focus({ workspace = ${workspaceId} }))`;
+    return `${off} ${focus} hl.timer(function() ${animation} end, { timeout = 60, type = "oneshot" })`;
 }

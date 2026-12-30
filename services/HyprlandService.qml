@@ -27,6 +27,9 @@ Singleton {
     property var occupiedWorkspaces: []
     // The windows on ordinary workspaces, as HyprlandLogic.windows() gives them.
     property var windows: []
+    // How Hyprland rounds windows and animates workspaces, read by refreshStyle().
+    property real windowRounding: 0
+    property string workspaceAnimation: ""
     readonly property bool coverageKnown: !coverageProbe.busy && !coverageTimer.running
 
     function workspaceOccupied(workspaceId: int): bool {
@@ -288,6 +291,36 @@ Singleton {
             acknowledgeWorkspaceAttention(workspaceId);
 
         Hyprland.dispatch(`hl.dsp.focus({ workspace = ${workspaceId} })`);
+    }
+
+    // Goes to a workspace without Hyprland's animation, for a caller that shows
+    // the change itself. Needs `workspaceAnimation`.
+    function switchInstantly(workspaceId: int): void {
+        const code = HyprlandLogic.instantSwitch(workspaceId, root.workspaceAnimation);
+        Quickshell.execDetached(["hyprctl", "eval", code]);
+    }
+
+    function refreshStyle(): void {
+        styleProbe.request();
+    }
+
+    function updateStyle(text: string): void {
+        try {
+            const style = JSON.parse(text);
+            root.workspaceAnimation = HyprlandLogic.workspaceAnimation(style.animations);
+            root.windowRounding = style.rounding?.int ?? 0;
+        } catch (error) {
+            root.workspaceAnimation = "";
+        }
+    }
+
+    ProbeProcess {
+        id: styleProbe
+
+        command: ["sh", "-c", "printf '{\"animations\":%s,\"rounding\":%s}' \"$(hyprctl -j animations)\" \"$(hyprctl -j getoption decoration:rounding)\""]
+        stdout: StdioCollector {
+            onStreamFinished: root.updateStyle(text)
+        }
     }
 
     // Urgency can arrive before Hyprland assigns the toplevel to a workspace.

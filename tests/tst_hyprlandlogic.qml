@@ -168,4 +168,40 @@ TestCase {
         }), []);
         compare(HyprlandLogic.windows(null), []);
     }
+
+    function animations(values) {
+        return [[Object.assign({
+                    name: "workspaces",
+                    overridden: true,
+                    enabled: true,
+                    speed: 3,
+                    bezier: "easeInOutCubic",
+                    style: "slidevert"
+                }, values ?? {})], []];
+    }
+
+    function test_workspaceAnimationIsWrittenAsItIsSet() {
+        compare(HyprlandLogic.workspaceAnimation(animations()), 'hl.animation({ leaf = "workspaces", enabled = true, speed = 3, bezier = "easeInOutCubic", style = "slidevert" })');
+    }
+
+    function test_animationThatCannotBeRestoredIsLeftAlone() {
+        compare(HyprlandLogic.workspaceAnimation(animations({
+            enabled: false
+        })), "");
+        compare(HyprlandLogic.workspaceAnimation(animations({
+            overridden: false
+        })), "");
+        compare(HyprlandLogic.workspaceAnimation(animations({
+            style: 'slide" }) os.exit()'
+        })), "");
+        compare(HyprlandLogic.workspaceAnimation(null), "");
+    }
+
+    function test_instantSwitchGivesTheAnimationBackLater() {
+        const code = HyprlandLogic.instantSwitch(4, "RESTORE");
+        const off = code.indexOf("enabled = false");
+        const focus = code.indexOf("workspace = 4");
+        const restore = code.indexOf("hl.timer(function() RESTORE end");
+        verify(off >= 0 && off < focus && focus < restore);
+    }
 }
