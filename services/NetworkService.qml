@@ -29,8 +29,12 @@ Singleton {
     property var networks: []
     // Network name: "password" or "connect", for joins that just failed.
     property var failures: ({})
-    // Network name: { password, known }, for joins in progress.
+    // Network name: { password, known, discarded }, for joins in progress:
+    // whether a password was given and whether the network had a profile before.
+    // A discarded join is over, and waits for its profile to go.
     property var attempts: ({})
+    // Networks at their first join.
+    readonly property var joining: Object.keys(root.attempts).filter(name => !root.attempts[name].known)
     property var watchers: []
     readonly property bool watched: watchers.length > 0
     property var scanners: []
@@ -48,6 +52,10 @@ Singleton {
     readonly property bool searching: searchProcess.running
     readonly property int knownCount: networks.filter(network => network.known).length
     readonly property bool hiddenJoining: hiddenJoin.running
+    // { name, uuids } of the last hidden join, with the profiles there were.
+    property var hiddenAttempt: null
+    // The network that a cancelled join returns to. It outlasts failed joins.
+    property string returnName: ""
 
     onLiveNetworksChanged: {
         const next = liveNetworks ?? [];
@@ -132,12 +140,63 @@ Singleton {
             failureExpiry.restart();
     }
 
+    function setAttempt(name: string, attempt: var): void {
+        const next = Object.assign({}, root.attempts);
+        if (attempt === null)
+            delete next[name];
+        else
+            next[name] = attempt;
+        root.attempts = next;
+    }
+
+    function rememberJoined(): void {
+        const joined = root.networks.find(network => network.connected);
+        if (joined)
+            root.returnName = joined.name;
+    }
+
     function begin(network: var, password: bool): void {
-        root.attempts[network.name] = {
+        root.rememberJoined();
+        root.setAttempt(network.name, {
             password: password,
-            known: network.known
-        };
+            known: NetworkLogic.saved(network, root.joining),
+            discarded: false
+        });
         root.setFailure(network.name, "");
+    }
+
+    // Removes the profile that a first join left behind. NetworkManager may
+    // still be saving it.
+    function discard(network: var): void {
+        root.setAttempt(network.name, Object.assign({}, root.attempts[network.name], {
+            discarded: true
+        }));
+        discardExpiry.restart();
+        if (network.known)
+            network.forget();
+    }
+
+    // Stops a join and returns to the network joined before it.
+    // Quickshell's own disconnect() does nothing until a network is joined.
+    function cancel(network: var): void {
+        const attempt = root.attempts[network?.name ?? ""];
+        if (!attempt || attempt.discarded)
+            return;
+        if (attempt.known)
+            root.setAttempt(network.name, null);
+        else
+            root.discard(network);
+        root.rejoin();
+    }
+
+    // Joining a network ends any other join on the adapter. Disconnecting the
+    // adapter also keeps NetworkManager from joining a network by itself.
+    function rejoin(): void {
+        const network = root.networks.find(candidate => candidate.name === root.returnName && candidate.known);
+        if (network)
+            network.connect();
+        else
+            root.wifiDevice?.disconnect();
     }
 
     function connect(network: var): void {
@@ -157,14 +216,15 @@ Singleton {
     function disconnect(network: var): void {
         if (!network)
             return;
-        delete root.attempts[network.name];
+        root.setAttempt(network.name, null);
+        root.returnName = "";
         network.disconnect();
     }
 
     function forget(network: var): void {
         if (!network)
             return;
-        delete root.attempts[network.name];
+        root.setAttempt(network.name, null);
         root.setFailure(network.name, "");
         network.forget();
     }
@@ -177,7 +237,25 @@ Singleton {
         if (password !== "")
             command.push("password", password);
         hiddenJoin.command = command.concat(["hidden", "yes"]);
+        root.hiddenAttempt = {
+            name: name,
+            uuids: root.profiles.map(profile => profile.uuid)
+        };
+        root.rememberJoined();
         hiddenJoin.running = true;
+    }
+
+    // nmcli only waits for the join, which goes on without it.
+    function cancelHidden(): void {
+        if (!hiddenJoin.running)
+            return;
+        const attempt = root.hiddenAttempt;
+        root.hiddenAttempt = null;
+        hiddenJoin.running = false;
+        // An empty list can also be one that could not be read.
+        if (attempt.uuids.length > 0)
+            hiddenCleanup.exec(["sh", "-c", hiddenCleanup.script, "sh", attempt.name].concat(attempt.uuids));
+        root.rejoin();
     }
 
     function connectWired(): void {
@@ -199,19 +277,29 @@ Singleton {
 
     function settle(network: var, reason: int): void {
         const attempt = root.attempts[network.name];
-        if (!attempt)
+        if (!attempt || attempt.discarded)
             return;
         if (reason >= 0) {
-            delete root.attempts[network.name];
             const kind = NetworkLogic.failureKind(reason, attempt.password);
-            root.setFailure(network.name, kind);
             // A failed password join leaves a profile with the wrong password.
-            if (kind === "password" && !attempt.known && network.known)
-                network.forget();
+            if (kind === "password" && !attempt.known)
+                root.discard(network);
+            else
+                root.setAttempt(network.name, null);
+            root.setFailure(network.name, kind);
         } else if (network.connected) {
-            delete root.attempts[network.name];
+            root.setAttempt(network.name, null);
             root.refresh();
         }
+    }
+
+    function settleProfile(network: var): void {
+        if (!root.attempts[network.name]?.discarded)
+            return;
+        if (network.known)
+            network.forget();
+        else
+            root.setAttempt(network.name, null);
     }
 
     Instantiator {
@@ -229,6 +317,9 @@ Singleton {
             function onConnectedChanged(): void {
                 root.settle(watcher.modelData, -1);
             }
+            function onKnownChanged(): void {
+                root.settleProfile(watcher.modelData);
+            }
         }
     }
 
@@ -242,7 +333,17 @@ Singleton {
     Timer {
         id: failureExpiry
         interval: 8000
-        onTriggered: root.failures = ({})
+        onTriggered: root.failures = NetworkLogic.lastingFailures(root.failures)
+    }
+
+    // A profile saved later than this is not from the discarded join.
+    Timer {
+        id: discardExpiry
+        interval: 5000
+        onTriggered: {
+            for (const name of Object.keys(root.attempts).filter(name => root.attempts[name].discarded))
+                root.setAttempt(name, null);
+        }
     }
 
     // Tailscale's address can change while the drawer is open.
@@ -324,9 +425,21 @@ Singleton {
         }
     }
 
+    // Deletes the Wi-Fi profile of a cancelled hidden join. The profiles given
+    // after the name were there before and stay.
+    Process {
+        id: hiddenCleanup
+
+        readonly property string script: "name=$1; shift; nmcli -g UUID,TYPE,NAME connection show | while IFS=: read -r uuid type id; do " + "[ \"$type:$id\" = \"802-11-wireless:$name\" ] || continue; case \" $* \" in *\" $uuid \"*) ;; *) nmcli connection delete uuid \"$uuid\";; esac; done"
+
+        onExited: root.readProfiles()
+    }
+
     Connections {
         target: hiddenJoin
         function onExited(exitCode: int): void {
+            if (root.hiddenAttempt === null)
+                return;
             if (exitCode !== 0)
                 root.hiddenFailure = /secrets|password/i.test(hiddenErrors.text) ? "password" : "connect";
             root.refresh();

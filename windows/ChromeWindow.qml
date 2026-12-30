@@ -8,6 +8,7 @@ import qs.theme
 import qs.ui.bar
 import qs.ui.drawers
 import "../liquid/LiquidBarGeometry.js" as LiquidBarGeometry
+import "../liquid/LiquidGeometry.js" as LiquidGeometry
 
 // Every shell surface on one monitor. Each shape below registers itself for
 // painting and input.
@@ -32,7 +33,9 @@ LiquidSurface {
     // Fraction of the bar and its edge corners moved above the screen.
     property real barSlide: 0
     readonly property bool barShown: root.barSlide < 1
-    readonly property real barSlideOffset: -root.barSlide * (Theme.barHeight + ScreenShape.radius)
+    // Ends on a whole display pixel at any scale, so the bar's edge is sharp.
+    readonly property real barHeight: LiquidGeometry.wholePixels(Theme.barHeight, root.devicePixelRatio)
+    readonly property real barSlideOffset: -root.barSlide * (root.barHeight + ScreenShape.radius)
     property bool _barPeekHovered: false
 
     // The peek ends: the pointer left the bar after entering it, or the bar
@@ -134,13 +137,13 @@ LiquidSurface {
         }
     }
 
-    contactY: Theme.barSolid ? Theme.barHeight : 0
-    fullScreenInput: indicatorDrawers.capturesOutside || notificationDrawer.capturesOutside
+    contactY: Theme.barSolid ? root.barHeight : 0
+    fullScreenInput: indicatorDrawers.dismissal.capturesOutside || notificationDrawer.dismissal.capturesOutside
     maxShapes: 8 - (LiquidRegistry.modalActiveFor(root.monitorName) ? 1 : 0) - (osdPresented ? 1 : 0)
     maxInputRegions: maxShapes
     property var paintedOccluders: []
     readonly property var barOccluders: {
-        const overBar = shape => shape.z > bar.z && shape.y < Theme.barHeight && shape.y + shape.height > 0;
+        const overBar = shape => shape.z > bar.z && shape.y < root.barHeight && shape.y + shape.height > 0;
         return root.paintedOccluders.filter(overBar);
     }
 
@@ -186,7 +189,7 @@ LiquidSurface {
         // reach the screen edge cover the controls beneath them.
         z: Theme.barSolid ? 1000000 : 0
         width: root.width
-        height: Theme.barHeight
+        height: root.barHeight
         radius: 0
         filled: Theme.barSolid
         acceptsInput: true
@@ -266,28 +269,27 @@ LiquidSurface {
         }
     }
 
-    // A tap or click outside a drawer opened by touch or from the keyboard, or
-    // one with a text field in use, closes it, and nothing else gets it. A
-    // popup only stops taking the keyboard.
+    // Input outside the drawers while one takes it across the screen: a tap or
+    // click closes that drawer, or ends the typing in a popup, and reaches
+    // nothing else.
     MouseArea {
         readonly property var drawers: [indicatorDrawers, notificationDrawer]
-
-        function over(drawer: var, x: real, y: real): bool {
-            const area = drawer.currentRect;
-            return x >= area.x && x < area.x + area.width && y >= area.y && y < area.y + area.height;
-        }
 
         z: -1
         anchors.fill: parent
         enabled: root.fullScreenInput
         hoverEnabled: true
+        onPositionChanged: mouse => {
+            for (const drawer of drawers)
+                drawer.dismissal.pointerMoved(Qt.point(mouse.x, mouse.y));
+        }
         onPressed: mouse => {
-            const capturing = drawers.filter(drawer => drawer.capturesOutside);
-            const overDrawer = capturing.some(drawer => over(drawer, mouse.x, mouse.y));
+            const capturing = drawers.filter(drawer => drawer.dismissal.capturesOutside);
+            const overDrawer = capturing.some(drawer => drawer.covers(Qt.point(mouse.x, mouse.y)));
             mouse.accepted = !overDrawer && mouse.y >= bar.y + bar.height;
             if (!mouse.accepted)
                 return;
-            for (const drawer of capturing) {
+            for (const drawer of capturing.filter(drawer => drawer.dismissal.clickCloses || drawer.typing)) {
                 if (drawer === notificationDrawer)
                     notificationDrawer.dismiss();
                 else

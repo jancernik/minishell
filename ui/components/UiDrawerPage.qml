@@ -73,7 +73,7 @@ Item {
         width: root.width - x * 2
         height: Math.max(0, root.height - y - root.bottomPadding + root.ringRoom)
         contentWidth: availableWidth
-        clip: true
+        clip: root.scrolling
         Controls.ScrollBar.horizontal.policy: Controls.ScrollBar.AlwaysOff
         Controls.ScrollBar.vertical: UiScrollBar {
             objectName: "drawer-page-scrollbar"
@@ -103,6 +103,15 @@ Item {
                 }
             }
         }
+    }
+
+    // The page has its final height while the drawer still eases to it, so
+    // clipping without a need would cut what is fading out. The view's own
+    // Flickable clips by default.
+    Binding {
+        target: scroll.contentItem
+        property: "clip"
+        value: root.scrolling
     }
 
     Timer {

@@ -1,5 +1,10 @@
 .pragma library
 
+// `length` rounded to whole display pixels at `scale` pixels per unit.
+function wholePixels(length, scale) {
+    return scale > 0 ? Math.round(length * scale) / scale : length;
+}
+
 function clamp(value, minimum, maximum) {
     return Math.max(minimum, Math.min(maximum, value));
 }

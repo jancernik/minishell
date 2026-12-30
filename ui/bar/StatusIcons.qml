@@ -49,10 +49,8 @@ Row {
         if (action === "hide") {
             root.drawer.hide();
         } else if (action === "show") {
-            root.drawer.touchOpened = touch;
-            root.drawer.keyboardOpened = false;
             if (root.drawer.showPane(icon.paneId, root.centerOf(icon)))
-                root.drawer.takeFocus();
+                root.drawer.dismissal.openedByPointer(touch);
         }
     }
 

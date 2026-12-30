@@ -734,6 +734,8 @@ TestCase {
         const bar = findChild(page, "drawer-page-scrollbar");
         verify(page.implicitHeight < page.maximumHeight);
         compare(page.scrolling, false);
+        const scroll = findChild(page, "drawer-page-scroll");
+        verify(!scroll.clip && !scroll.contentItem.clip);
         compare(bar.visible, false);
         // The last child ends one padding above the page's bottom edge.
         const rows = findChild(page, "drawer-page-scroll").contentChildren[0].children.filter(child => child.title === "Device");
@@ -743,6 +745,7 @@ TestCase {
         page.maximumHeight = 160;
         compare(page.implicitHeight, 160);
         tryCompare(page, "scrolling", true);
+        verify(scroll.clip && scroll.contentItem.clip);
         // Shown only once the overflow persists.
         compare(bar.visible, false);
         tryCompare(bar, "visible", true, 500);

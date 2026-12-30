@@ -176,6 +176,35 @@ TestCase {
         verify(!NetworkLogic.busy(null));
     }
 
+    function test_aFirstJoinKeepsItsRowAndPassword() {
+        const network = {
+            name: "Cafe",
+            known: true,
+            connected: false,
+            state: NetworkLogic.Connecting,
+            security: 2
+        };
+        compare(NetworkLogic.section(network, []), "saved");
+        compare(NetworkLogic.section(network, ["Cafe"]), "other");
+        verify(!NetworkLogic.needsPassword(network, []));
+        verify(NetworkLogic.needsPassword(network, ["Cafe"]));
+        compare(NetworkLogic.arrange([network], {}, ["Cafe"])[0].section, "other");
+        network.state = NetworkLogic.Disconnecting;
+        compare(NetworkLogic.section(network, ["Cafe"]), "other");
+        network.connected = true;
+        compare(NetworkLogic.section(network, ["Cafe"]), "connected");
+    }
+
+    function test_onlyAWrongPasswordLasts() {
+        compare(NetworkLogic.lastingFailures({
+            a: "password",
+            b: "connect"
+        }), {
+            a: "password"
+        });
+        compare(NetworkLogic.lastingFailures(undefined), {});
+    }
+
     function test_wrongPasswordsAreToldApart() {
         compare(NetworkLogic.failureKind(NetworkLogic.NoSecrets, false), "password");
         compare(NetworkLogic.failureKind(5, true), "password");

@@ -125,8 +125,8 @@ Use the slide only when the views have an order the user can see. Without one, c
 ## Interaction
 
 - The control that opens a panel also closes it.
-- While an indicator panel is open, hovering another indicator switches to it. The panel changes size in place and does not close first.
-- Escape closes. A panel opened with the pointer also closes 400 ms after the pointer leaves it and its trigger. One opened by keyboard or touch stays until it is dismissed or a tap or click lands outside, and so does one with a text field in use.
+- While an indicator panel is open, clicking another indicator switches to it. The panel changes size in place and does not close first. Hovering does not switch, because the way down to a panel crosses other indicators.
+- Escape closes. A panel opened with the pointer also closes 400 ms after the pointer leaves it and its trigger. Only the pointer's own movement counts: a panel that shrinks away from under it stays. One opened by keyboard or touch stays until it is dismissed or a tap or click lands outside, and so does one with a text field in use.
 - Nothing moves under the pointer on its own. A list that gains rows while the pointer is on it takes them in once the pointer leaves, unless they are critical.
 - An action that is hard to undo asks on its own button with `UiConfirm`. A double click never confirms, and the question stays while the pointer is on it.
 - Hovering changes a control's fill. It does not change its size or the panel's shape.
@@ -142,6 +142,7 @@ Use the slide only when the views have an order the user can see. Without one, c
 | need | use |
 | --- | --- |
 | a panel on a screen edge | `LiquidDrawer` |
+| closing a panel opened from the bar | `LiquidDismissal` |
 | several views sharing one panel | `LiquidDrawerGroup` and `LiquidDrawerPane` |
 | a modal | `LiquidModalSurface` around a drawer |
 | the layout of a panel | `UiDrawerPage` |
@@ -245,7 +246,6 @@ The motion, morphing and content transitions described here are implemented. Rem
 
 | target | today | belongs in |
 | --- | --- | --- |
-| shared dismissal for panels | `IndicatorDrawers` and `NotificationDrawer` each implement hover, touch, keyboard and leave handling | `liquid/`, as one small policy component |
 | views behind a segmented control and in a drawer share one part | `UiStackPage` has its own crossfade next to `LiquidDrawerPane` | `ui/components/`, if a third place needs it |
 
 ## Changing this guide

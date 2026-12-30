@@ -18,16 +18,8 @@ LiquidDrawerGroup {
     id: root
 
     // Set by the bar while the pointer is over it.
-    property bool triggerHovered: false
-    // A touchscreen hovers only while touching, so hover never closes these.
-    property bool touchOpened: false
-    // Cleared once the pointer is over the drawer or the bar, which returns
-    // focus to the pointer.
-    property bool keyboardOpened: false
-    // The chrome takes input across the screen, so a tap or click outside
-    // closes the drawer. With the pointer always over the chrome, Hyprland
-    // also keeps keyboard focus on it.
-    readonly property bool capturesOutside: open && (touchOpened || keyboardOpened || typing)
+    property alias triggerHovered: closing.triggerHovered
+    readonly property alias dismissal: closing
     // The bar's status icons: `paneOrder` and `paneCenter(paneId)`.
     property var triggers: null
     property string lastPaneId: ""
@@ -41,19 +33,10 @@ LiquidDrawerGroup {
     }
 
     function showFromKeyboard(paneId: string): bool {
-        root.touchOpened = false;
         if (!root.showPane(paneId, root.centerOf(paneId)))
             return false;
-        root.keyboardOpened = true;
-        root.takeFocus();
+        closing.openedFromKeyboard();
         return true;
-    }
-
-    // Opened from a click too, so the arrow keys step panes at once.
-    function takeFocus(): void {
-        root.forceActiveFocus();
-        root.grabsKeyboard = true;
-        focusRelax.restart();
     }
 
     // An empty `paneId` toggles the drawer on its last pane.
@@ -92,42 +75,16 @@ LiquidDrawerGroup {
             root.forceActiveFocus();
         }
     }
-    readonly property bool pointerNear: pointerInside || triggerHovered
-    // Leaving closes the drawer only after the pointer has been over it or the
-    // indicators, so a drawer opened from the keyboard stays.
-    property bool pointerVisited: false
-    readonly property bool pointerLeft: root.pointerVisited && !root.pointerNear
     readonly property string osdOwner: presentationId + "@" + LiquidRegistry.monitorName(liquidSurface)
     readonly property var withheldOsdKeys: presented ? (paneFor(activePaneId)?.osdKeys ?? []) : []
 
     onWithheldOsdKeysChanged: OsdService.withhold(osdOwner, withheldOsdKeys)
-    onPointerNearChanged: {
-        if (root.pointerNear)
-            root.keyboardOpened = false;
-        if (root.pointerNear && root.presented)
-            root.pointerVisited = true;
-    }
-    // What was typed, such as a password, gets its answer here, so the drawer
-    // then waits for the pointer like one opened from the keyboard.
-    onTypingChanged: {
-        if (root.typing || !root.open || root.pointerNear || !root.Window.active)
-            return;
-        root.pointerVisited = false;
-        root.keyboardOpened = true;
-    }
-    onPresentedChanged: root.pointerVisited = root.presented && root.pointerNear
     onActivePaneIdChanged: {
         if (root.activePaneId !== "")
             root.lastPaneId = root.activePaneId;
     }
     Keys.onLeftPressed: root.step(-1)
     Keys.onRightPressed: root.step(1)
-    onOpenChanged: {
-        if (root.open)
-            return;
-        root.touchOpened = false;
-        root.keyboardOpened = false;
-    }
     Component.onDestruction: OsdService.withhold(osdOwner, [])
 
     presentationId: "shell-indicators"
@@ -155,25 +112,16 @@ LiquidDrawerGroup {
         onActivated: root.step(-1)
     }
 
-    // Exclusive focus withholds pointer input from other surfaces, so the
-    // grab only takes focus and then relaxes to on demand.
-    Timer {
-        id: focusRelax
-        interval: 100
-        onTriggered: root.grabsKeyboard = false
+    LiquidDismissal {
+        id: closing
+        drawer: root
+        held: LiquidRegistry.anyModalActive
+        onDismissed: root.hide()
     }
 
     Timer {
         id: scrollPause
         interval: 150
-    }
-
-    // A modal over the drawer, such as the power menu, holds it open, so it is
-    // still there when the modal closes.
-    Timer {
-        interval: 400
-        running: root.open && !root.touchOpened && !root.typing && root.pointerLeft && !LiquidRegistry.anyModalActive
-        onTriggered: root.hide()
     }
 
     LiquidDrawerPane {

@@ -38,6 +38,17 @@ TestCase {
         compare(size.height, 100);
     }
 
+    function test_wholePixelsEndOnADisplayPixel() {
+        compare(LiquidGeometry.wholePixels(37, 1), 37);
+        compare(LiquidGeometry.wholePixels(37, 2), 37);
+        for (const scale of [1.25, 1.5, 1.6]) {
+            const pixels = LiquidGeometry.wholePixels(37, scale) * scale;
+            expectNear(pixels, Math.round(pixels), "pixels at " + scale);
+            verify(Math.abs(pixels - 37 * scale) <= 0.5);
+        }
+        compare(LiquidGeometry.wholePixels(37, 0), 37);
+    }
+
     function test_drawerTargetsFollowEdgeAndAlignment() {
         const size = Qt.size(300, 200);
         const scene = Qt.size(1200, 800);

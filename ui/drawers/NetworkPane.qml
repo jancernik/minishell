@@ -40,7 +40,7 @@ UiDrawerPage {
     readonly property var entries: NetworkLogic.listEntries({
         wifi: wifiDevice !== null,
         wifiOn: NetworkService.wifiOn,
-        arranged: NetworkLogic.arrange(NetworkService.networks, ranks),
+        arranged: NetworkLogic.arrange(NetworkService.networks, ranks, NetworkService.joining),
         othersOpen: othersOpen,
         wired: wiredDevice !== null,
         wiredLink: wiredDevice?.hasLink ?? false,
@@ -258,9 +258,11 @@ UiDrawerPage {
                     required property string section
                     readonly property var network: root.networkMap[key] ?? null
                     readonly property bool joined: section === "connected"
-                    readonly property bool asksPassword: !joined && NetworkLogic.needsPassword(network)
+                    readonly property bool unsaved: NetworkLogic.needsPassword(network, NetworkService.joining)
+                    readonly property bool asksPassword: !joined && unsaved
                     readonly property string failure: NetworkService.failure(network)
                     readonly property bool working: NetworkLogic.busy(network)
+                    readonly property bool cancellable: working && !joined
                     readonly property bool confirmingForget: forgetConfirm.pending !== ""
                     property real reveal: 1
 
@@ -300,8 +302,11 @@ UiDrawerPage {
                         forgetConfirm.clear();
                         if (row.open && row.asksPassword)
                             password.forceActiveFocus();
-                        if (!row.open)
-                            password.clear();
+                        if (row.open)
+                            return;
+                        password.clear();
+                        if (row.failure === "password")
+                            NetworkService.setFailure(row.network.name, "");
                     }
                     onJoinedChanged: {
                         if (openRows.current === row)
@@ -351,7 +356,7 @@ UiDrawerPage {
                         primaryVariant: row.asksPassword ? "primary" : "normal"
                         primaryAvailable: !row.working && (!row.asksPassword || password.text !== "")
                         secondaryText: {
-                            if (row.asksPassword)
+                            if (row.asksPassword || row.cancellable)
                                 return "Cancel";
                             return row.confirmingForget ? "Forget network" : "Forget";
                         }
@@ -363,7 +368,8 @@ UiDrawerPage {
                                 row.join();
                         }
                         onSecondary: {
-                            if (row.asksPassword) {
+                            if (row.cancellable || row.asksPassword) {
+                                NetworkService.cancel(row.network);
                                 openRows.clear();
                             } else if (forgetConfirm.ask("forget")) {
                                 openRows.clear();
@@ -488,6 +494,7 @@ UiDrawerPage {
                         errorText: NetworkService.hiddenFailure === "connect" ? "Couldn't connect" : ""
                         Accessible.name: "Hidden network name"
                         onAccepted: hiddenPassword.forceActiveFocus()
+                        onTextEdited: NetworkService.hiddenFailure = ""
                     }
                     UiField {
                         id: hiddenPassword
@@ -506,7 +513,10 @@ UiDrawerPage {
                         primaryAvailable: ssid.text.trim() !== "" && !NetworkService.hiddenJoining
                         secondaryText: "Cancel"
                         onPrimary: hiddenRow.join()
-                        onSecondary: openRows.clear()
+                        onSecondary: {
+                            NetworkService.cancelHidden();
+                            openRows.clear();
+                        }
                     }
                 }
             }

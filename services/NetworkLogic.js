@@ -37,9 +37,15 @@ function busy(network) {
     return Boolean(network && (network.state === Connecting || network.state === Disconnecting));
 }
 
+// Whether the network has a profile from before. NetworkManager saves one as
+// soon as a first join starts; `joining` names the networks that are at it.
+function saved(network, joining) {
+    return Boolean(network?.known) && !(joining ?? []).includes(network.name);
+}
+
 // Joining needs a password only for a secured network without a profile.
-function needsPassword(network) {
-    return secured(network) && !network?.known;
+function needsPassword(network, joining) {
+    return secured(network) && !saved(network, joining);
 }
 
 // Ranks for the visible networks: earlier ranks are kept, and networks that
@@ -56,10 +62,12 @@ function rank(networks, previous) {
     return ranks;
 }
 
-function section(network) {
-    if (linked(network))
+// A first join that is being stopped was never connected.
+function section(network, joining) {
+    const stopping = !network.connected && (joining ?? []).includes(network.name);
+    if (linked(network) && !stopping)
         return "connected";
-    return network.known ? "saved" : "other";
+    return saved(network, joining) ? "saved" : "other";
 }
 
 const sectionOrder = ["connected", "saved", "other"];
@@ -67,10 +75,10 @@ const sectionOrder = ["connected", "saved", "other"];
 // Visible networks as { network, section }: the joined one under
 // "connected", then those with a profile under "saved" and the rest under
 // "other", each in rank order.
-function arrange(networks, ranks) {
+function arrange(networks, ranks, joining) {
     const entries = (networks ?? []).filter(network => network && String(network.name ?? "") !== "").map(network => ({
                 network: network,
-                section: section(network)
+                section: section(network, joining)
             }));
     const order = entry => ranks?.[entry.network.name] ?? Number.MAX_SAFE_INTEGER;
     entries.sort((a, b) => {
@@ -170,6 +178,17 @@ function wiredDetail(connected, megabits) {
 // "password" when a join with a password failed for want of the right one.
 function failureKind(reason, withPassword) {
     return withPassword || reason === NoSecrets ? "password" : "connect";
+}
+
+// Failures by network name without those that pass by themselves. A wrong
+// password stays until it is edited.
+function lastingFailures(failures) {
+    const lasting = {};
+    for (const [name, kind] of Object.entries(failures ?? {})) {
+        if (kind === "password")
+            lasting[name] = kind;
+    }
+    return lasting;
 }
 
 // The first IPv4 address in `nmcli -g IP4.ADDRESS` output, without its prefix.

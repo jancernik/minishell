@@ -23,6 +23,8 @@ LiquidDrawer {
     readonly property bool contentSwitching: root._pages.some(pane => pane.moving)
     readonly property int slideDirection: root._slideDirection
     readonly property bool pointerInside: surfaceHover.hovered
+    // Where the pointer was last seen over the drawer, in scene coordinates.
+    property point lastPointer: Qt.point(NaN, NaN)
     // A text field in the open drawer has the keyboard. The drawer then stays
     // open and keeps the keyboard, wherever the pointer goes.
     readonly property bool typing: {
@@ -36,6 +38,12 @@ LiquidDrawer {
         root.forceActiveFocus();
         root.wantsKeyboardFocus = false;
         keyboardRelease.restart();
+    }
+
+    function covers(position: point): bool {
+        const area = root.currentRect;
+        const acrossX = position.x >= area.x && position.x < area.x + area.width;
+        return acrossX && position.y >= area.y && position.y < area.y + area.height;
     }
 
     function contains(item: Item): bool {
@@ -212,6 +220,11 @@ LiquidDrawer {
     HoverHandler {
         id: surfaceHover
         parent: root
+        onPointChanged: {
+            const position = point.scenePosition;
+            if (hovered && root.covers(position))
+                root.lastPointer = Qt.point(position.x, position.y);
+        }
     }
 
     Item {

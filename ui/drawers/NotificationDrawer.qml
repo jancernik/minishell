@@ -20,11 +20,9 @@ LiquidDrawerGroup {
 
     property string monitorName: ""
     // Set by the bar while the pointer is over it.
-    property bool triggerHovered: false
+    property alias triggerHovered: closing.triggerHovered
+    readonly property alias dismissal: closing
     property bool centerOpen: false
-    property bool touchOpened: false
-    property bool keyboardOpened: false
-    readonly property bool capturesOutside: (centerOpen && (touchOpened || keyboardOpened)) || typing
     readonly property bool covered: HyprlandService.monitorCovered(root.monitorName)
     readonly property bool popupMonitorHere: NotificationService.popupMonitor === root.monitorName && !root.covered
     readonly property bool popupsHere: root.popupMonitorHere && NotificationService.popups.length > 0
@@ -40,12 +38,8 @@ LiquidDrawerGroup {
     // Groups the user opened in the center.
     property var expandedGroups: []
     property real now: Date.now()
-    readonly property bool pointerNear: pointerInside || triggerHovered
     readonly property bool holdsPopups: showsPopups && (pointerInside || typing)
     readonly property string holder: presentationId + "@" + monitorName
-    property bool pointerVisited: false
-    // Whether the pointer leaving closes the center.
-    readonly property bool pointerLeft: root.pointerVisited && !root.pointerNear && !root.touchOpened && !root.typing
 
     function toggleCenter(touch: bool): void {
         if (!NotificationService.enabled)
@@ -54,9 +48,8 @@ LiquidDrawerGroup {
             root.centerOpen = false;
             return;
         }
-        root.touchOpened = touch;
-        root.keyboardOpened = false;
         root.openCenter();
+        closing.openedByPointer(touch);
     }
 
     function toggleFromKeyboard(): void {
@@ -66,12 +59,8 @@ LiquidDrawerGroup {
             root.centerOpen = false;
             return;
         }
-        root.touchOpened = false;
         root.openCenter();
-        root.keyboardOpened = true;
-        root.forceActiveFocus();
-        root.grabsKeyboard = true;
-        focusRelax.restart();
+        closing.openedFromKeyboard();
     }
 
     function openCenter(): void {
@@ -163,23 +152,12 @@ LiquidDrawerGroup {
 
     onPopupsHereChanged: root.choosePane()
     onClosed: popups.forget()
-    onPointerNearChanged: {
-        if (root.pointerNear)
-            root.keyboardOpened = false;
-        if (root.pointerNear && root.presented)
-            root.pointerVisited = true;
-    }
     onCenterOpenChanged: {
         root.choosePane();
-        root.pointerVisited = root.centerOpen && root.pointerNear;
         if (root.centerOpen)
             NotificationService.centerMonitor = root.monitorName;
         else if (NotificationService.centerMonitor === root.monitorName)
             NotificationService.centerMonitor = "";
-        if (root.centerOpen)
-            return;
-        root.touchOpened = false;
-        root.keyboardOpened = false;
     }
     onHoldsPopupsChanged: NotificationService.holdPopups(root.holder, root.holdsPopups)
     onHoldsArrivalsChanged: root.admitArrivals()
@@ -211,18 +189,12 @@ LiquidDrawerGroup {
         onActivatedAmbiguously: root.dismiss()
     }
 
-    // Exclusive focus withholds pointer input from other surfaces, so the
-    // grab only takes focus and then relaxes to on demand.
-    Timer {
-        id: focusRelax
-        interval: 100
-        onTriggered: root.grabsKeyboard = false
-    }
-
-    Timer {
-        interval: 400
-        running: root.centerOpen && root.pointerLeft && !LiquidRegistry.anyModalActive
-        onTriggered: root.centerOpen = false
+    LiquidDismissal {
+        id: closing
+        drawer: root
+        held: LiquidRegistry.anyModalActive
+        active: root.centerOpen
+        onDismissed: root.centerOpen = false
     }
 
     Timer {
