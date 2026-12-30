@@ -5,6 +5,7 @@ import Quickshell.Wayland
 import qs.liquid
 import qs.services
 import qs.theme
+import qs.ui
 import qs.ui.bar
 import qs.ui.drawers
 import "../liquid/LiquidBarGeometry.js" as LiquidBarGeometry
@@ -246,6 +247,27 @@ LiquidSurface {
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
         }
+    }
+
+    // The corner strips are windows of their own and can appear later than the
+    // bar, so the bar brings its own corners.
+    component Corner: ScreenCornerMask {
+        anchors.top: parent.top
+        width: ScreenShape.radius
+        height: ScreenShape.radius
+        radius: ScreenShape.radius
+        color: Theme.corner
+        visible: ScreenShape.radius > 0 && !root.barCovered
+    }
+
+    Corner {
+        anchors.left: parent.left
+        corner: ScreenCornerMask.TopLeft
+    }
+
+    Corner {
+        anchors.right: parent.right
+        corner: ScreenCornerMask.TopRight
     }
 
     // The indicator drawer and the notification center close each other.
