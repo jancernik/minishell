@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Effects
+import qs.services
 
 // The wallpaper of one monitor for pictures of its workspaces. A small copy stays
 // loaded, also blurred for what lies behind transparent windows. The copy at the
@@ -14,6 +15,11 @@ Item {
     required property real barHeight
     property bool detailed: false
     readonly property size previewSize: Qt.size(640, Math.round(640 * screenSize.height / screenSize.width))
+    readonly property var style: HyprlandService.windowStyle
+    // Hyprland's blur at this size, in the units of MultiEffect. Both factors are
+    // measured against the real blur of a window.
+    readonly property int blurReach: Math.round(style.blur * previewSize.width / screenSize.width * 5.6)
+    readonly property real blurContrast: (style.contrast - 1) * 0.55
     readonly property Item blurred: small.status === Image.Ready ? blur : null
 
     // The part of `blurred` behind a window placed as HyprlandLogic.windows() does.
@@ -42,8 +48,9 @@ Item {
         anchors.fill: parent
         source: small
         autoPaddingEnabled: false
-        blurEnabled: true
-        blurMax: 16
+        blurEnabled: root.blurReach > 0
+        blurMax: Math.max(2, Math.min(64, root.blurReach))
         blur: 1
+        contrast: root.blurContrast
     }
 }

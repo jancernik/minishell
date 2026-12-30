@@ -27,8 +27,9 @@ Singleton {
     property var occupiedWorkspaces: []
     // The windows on ordinary workspaces, as HyprlandLogic.windows() gives them.
     property var windows: []
-    // How Hyprland rounds windows and animates workspaces, read by refreshStyle().
-    property real windowRounding: 0
+    // How Hyprland draws windows, as HyprlandLogic.windowStyle() gives it, and how
+    // it animates workspaces. Read by refreshStyle().
+    property var windowStyle: HyprlandLogic.windowStyle([])
     property string workspaceAnimation: ""
     // The key of the workspace on screen was pressed, or any workspace key while
     // they are taken. `number` is the key's.
@@ -321,7 +322,9 @@ Singleton {
         try {
             const style = JSON.parse(text);
             root.workspaceAnimation = HyprlandLogic.workspaceAnimation(style.animations);
-            root.windowRounding = style.rounding?.int ?? 0;
+            const windowStyle = HyprlandLogic.windowStyle(style.options);
+            if (JSON.stringify(windowStyle) !== JSON.stringify(root.windowStyle))
+                root.windowStyle = windowStyle;
         } catch (error) {
             root.workspaceAnimation = "";
         }
@@ -339,7 +342,12 @@ Singleton {
     ProbeProcess {
         id: styleProbe
 
-        command: ["sh", "-c", "printf '{\"animations\":%s,\"rounding\":%s}' \"$(hyprctl -j animations)\" \"$(hyprctl -j getoption decoration:rounding)\""]
+        readonly property string script: `printf '{"animations":%s,"options":[' "$(hyprctl -j animations)"
+            separator=
+            for option; do printf '%s%s' "$separator" "$(hyprctl -j getoption "$option")"; separator=,; done
+            printf ']}'`
+
+        command: ["sh", "-c", script, "sh"].concat(HyprlandLogic.styleOptions)
         stdout: StdioCollector {
             onStreamFinished: root.updateStyle(text)
         }

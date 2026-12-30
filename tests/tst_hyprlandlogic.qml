@@ -212,4 +212,59 @@ TestCase {
         compare(HyprlandLogic.workspaceKey("other:3"), 0);
         compare(HyprlandLogic.workspaceKey(undefined), 0);
     }
+
+    function option(name, type, value) {
+        const answer = {
+            option: name
+        };
+        answer[type] = value;
+        return answer;
+    }
+
+    function test_windowStyleFollowsTheOptions() {
+        const options = [];
+        options.push(option("decoration:rounding", "int", 8));
+        options.push(option("general:border_size", "int", 3));
+        options.push(option("general:col.active_border", "gradient", "55eeeeee 0deg"));
+        options.push(option("general:col.inactive_border", "gradient", "ffffff 0deg"));
+        options.push(option("decoration:blur:enabled", "bool", true));
+        options.push(option("decoration:blur:size", "int", 5));
+        options.push(option("decoration:blur:passes", "int", 3));
+        options.push(option("decoration:blur:contrast", "float", 0.9));
+        const style = HyprlandLogic.windowStyle(options);
+        compare(style, {
+            rounding: 8,
+            borderWidth: 3,
+            activeBorder: "#55eeeeee",
+            inactiveBorder: "#00ffffff",
+            blur: 20,
+            contrast: 0.9
+        });
+    }
+
+    function test_windowStyleWithoutBlurOrAnswers() {
+        const off = HyprlandLogic.windowStyle([option("decoration:blur:enabled", "bool", false), option("decoration:blur:size", "int", 5), option("decoration:blur:passes", "int", 3)]);
+        compare(off.blur, 0);
+        compare(off.contrast, 1);
+        const none = HyprlandLogic.windowStyle(null);
+        compare(none.borderWidth, 0);
+        compare(none.activeBorder, "#00000000");
+    }
+
+    function test_theWindowUsedLastIsMarkedPerWorkspace() {
+        const at = [1000, 100];
+        const size = [100, 100];
+        const windows = HyprlandLogic.windows({
+            clients: [placed("a", 1, at, size, {
+                    focusHistoryID: 4
+                }), placed("b", 1, at, size, {
+                    focusHistoryID: 2,
+                    floating: true
+                }), placed("c", 2, at, size, {
+                    focusHistoryID: 9
+                })],
+            monitors: [screen()]
+        });
+        compare(windows.filter(window => window.latest).map(window => window.address).sort(), ["b", "c"]);
+    }
 }

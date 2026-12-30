@@ -28,7 +28,8 @@ function occupied(state) {
 
 // The windows on ordinary workspaces, from the lowest to the topmost. `area` is
 // each one's place as fractions of the part of its monitor that windows can
-// use. `state` is as for coverage().
+// use. `latest` marks the one a workspace gives the focus to. `state` is as for
+// coverage().
 function windows(state) {
     const monitors = new Map((state?.monitors ?? []).map(monitor => [monitor?.id, monitor]));
     const shown = (state?.clients ?? []).filter(client => {
@@ -38,6 +39,12 @@ function windows(state) {
     const layer = client => client.fullscreen > 0 ? 2 : client.floating ? 1 : 0;
     // Hyprland counts up from 0 for the window that had focus last.
     shown.sort((a, b) => layer(a) - layer(b) || b.focusHistoryID - a.focusHistoryID);
+    const latest = new Map();
+    for (const client of shown) {
+        const best = latest.get(client.workspace.id);
+        if (best === undefined || client.focusHistoryID < best.focusHistoryID)
+            latest.set(client.workspace.id, client);
+    }
     return shown.map(client => {
         const usable = usableArea(monitors.get(client.monitor));
         return {
@@ -45,6 +52,7 @@ function windows(state) {
             title: client.title ?? "",
             workspace: client.workspace.id,
             fullscreen: client.fullscreen === 2,
+            latest: latest.get(client.workspace.id) === client,
             x: (client.at[0] - usable.x) / usable.width,
             y: (client.at[1] - usable.y) / usable.height,
             width: client.size[0] / usable.width,
@@ -94,4 +102,31 @@ function instantSwitch(workspaceId, animation) {
 function workspaceKey(data) {
     const match = /^minishell-workspace:([1-9])$/.exec(data ?? "");
     return match ? Number(match[1]) : 0;
+}
+
+// How windows are drawn, from the answers of `hyprctl -j getoption` in the order
+// of `styleOptions`. `blur` is how far the background is blurred, in layout
+// pixels, or 0. It is the deviation of the Gaussian that comes closest.
+function windowStyle(options) {
+    const values = {};
+    for (const option of options ?? [])
+        values[option?.option] = option?.int ?? option?.float ?? option?.bool ?? option?.gradient;
+    const value = (name, fallback) => values[name] ?? fallback;
+    const blurred = value("decoration:blur:enabled", false);
+    return {
+        rounding: value("decoration:rounding", 0),
+        borderWidth: value("general:border_size", 0),
+        activeBorder: borderColor(value("general:col.active_border", "")),
+        inactiveBorder: borderColor(value("general:col.inactive_border", "")),
+        blur: blurred ? value("decoration:blur:size", 0) * Math.pow(2, value("decoration:blur:passes", 0)) / 2 : 0,
+        contrast: blurred ? value("decoration:blur:contrast", 1) : 1
+    };
+}
+
+const styleOptions = ["decoration:rounding", "general:border_size", "general:col.active_border", "general:col.inactive_border", "decoration:blur:enabled", "decoration:blur:size", "decoration:blur:passes", "decoration:blur:contrast"];
+
+// The first color of a border as #aarrggbb. Hyprland leaves out leading zeros.
+function borderColor(gradient) {
+    const match = /^([0-9a-f]{1,8})( |$)/i.exec(gradient ?? "");
+    return match ? "#" + match[1].padStart(8, "0") : "#00000000";
 }

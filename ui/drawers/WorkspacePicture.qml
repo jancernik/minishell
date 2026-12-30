@@ -43,17 +43,36 @@ ClippingRectangle {
             objectProp: "address"
         }
 
-        delegate: WindowPicture {
-            required property var modelData
+        delegate: Item {
+            id: place
 
-            address: modelData.address
-            backdrop: root.backdrop.blurred
-            backdropArea: root.backdrop.areaBehind(modelData)
+            required property var modelData
+            readonly property var style: HyprlandService.windowStyle
+            readonly property bool framed: !modelData.fullscreen && style.borderWidth > 0
+            readonly property real rounding: modelData.fullscreen ? 0 : style.rounding * root.reduction
+
             x: modelData.x * root.width
             y: modelData.y * root.height
             width: modelData.width * root.width
             height: modelData.height * root.height
-            radius: modelData.fullscreen ? 0 : HyprlandService.windowRounding * root.reduction
+
+            WindowPicture {
+                anchors.fill: parent
+                address: place.modelData.address
+                backdrop: root.backdrop.blurred
+                backdropArea: root.backdrop.areaBehind(place.modelData)
+                radius: place.rounding
+            }
+            Rectangle {
+                visible: place.framed
+                anchors.fill: parent
+                anchors.margins: -border.width
+                color: "transparent"
+                radius: place.rounding + border.width
+                border.width: place.style.borderWidth * root.reduction
+                border.pixelAligned: false
+                border.color: place.modelData.latest ? place.style.activeBorder : place.style.inactiveBorder
+            }
         }
     }
 }
