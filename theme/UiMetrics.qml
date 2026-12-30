@@ -29,4 +29,7 @@ Singleton {
     readonly property int layoutDuration: 260
     // The liquid chrome's easing, shared by every control transition.
     readonly property var motionCurve: [0.22, 1, 0.36, 1, 1, 1]
+    // Starts gently too, for something that grows across the whole screen.
+    readonly property var expansionCurve: [0.4, 0, 0.1, 1, 1, 1]
+    readonly property int expansionDuration: Theme.liquidMotionDuration * 1.35
 }

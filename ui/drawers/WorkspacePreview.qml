@@ -62,11 +62,12 @@ LiquidDrawerGroup {
         root.showPane("workspaces", root.triggers.width / 2);
     }
 
-    // The monitor's workspace changed, or the focus went to another monitor.
-    function leave(): void {
+    // The workspace at `arrived` is on screen now, or -1 as the focus went to
+    // another monitor.
+    function leave(arrived: int): void {
         root.hide();
         for (let index = 0; index < root.count; index++)
-            (tileRepeater.itemAt(index) as WorkspaceTile)?.settle();
+            (tileRepeater.itemAt(index) as WorkspaceTile)?.follow(index === arrived);
     }
 
     function choose(index: int): void {
@@ -86,10 +87,10 @@ LiquidDrawerGroup {
     alignment: Qt.AlignLeft
     emergeWidth: triggers.width
 
-    onCurrentChanged: root.leave()
+    onCurrentChanged: root.leave(root.current)
     onElsewhereChanged: {
         if (root.elsewhere)
-            root.leave();
+            root.leave(-1);
     }
     Keys.onPressed: event => {
         const number = event.key - Qt.Key_0;

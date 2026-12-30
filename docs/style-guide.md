@@ -217,7 +217,7 @@ Do not present these as decided, and ask before building on them.
 | topic | current thinking |
 | --- | --- |
 | notification panel size | Wide and short is decided. 460 × 440 px is a trial size. |
-| a picture that grows into the workspace it shows | On trial in the workspace preview. It takes 325 ms, on the shared control curve. |
+| a picture that grows into the workspace it shows | On trial in the workspace preview. It takes `UiMetrics.expansionDuration` on `expansionCurve`, which starts gently because so much of the screen moves. |
 | a button that grows into its own menu | Worth a prototype when a panel needs a menu. |
 | drawing only the area around the shapes | May help on laptops. Not measured. |
 

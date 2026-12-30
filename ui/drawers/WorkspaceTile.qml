@@ -7,8 +7,8 @@ import qs.theme
 import qs.ui.components
 
 // One workspace in the preview. The workspace on screen takes the selected fill.
-// grow() enlarges the picture over `stage` until it covers it, and `covered` then
-// asks for the workspace itself. settle() gives its place to what is below.
+// grow() enlarges the picture over `stage`. Once it all but covers it, `covered`
+// asks for the workspace itself, which takes the picture's place at the end.
 Controls.AbstractButton {
     id: root
 
@@ -27,6 +27,7 @@ Controls.AbstractButton {
     property bool _growing: false
     // From the picture's place in the tile to all of the stage.
     property real _progress: 0
+    property bool _asked: false
     property point _start: Qt.point(0, 0)
 
     signal covered
@@ -34,17 +35,31 @@ Controls.AbstractButton {
     function grow(): void {
         root._start = frame.mapToItem(root.stage, 0, 0);
         root._progress = 0;
+        root._asked = false;
         root._growing = true;
         growth.restart();
     }
 
-    // Lets go of the picture: its workspace is there, or another one was chosen
-    // on the way.
+    // The workspace on screen changed, to this one if `here`. Its picture still
+    // finishes growing, and any other gives way.
+    function follow(here: bool): void {
+        if (root._growing && !(here && growth.running))
+            root.settle();
+    }
+
+    // Lets go of the picture and shows what is below.
     function settle(): void {
         growth.stop();
         unanswered.stop();
-        if (root._growing)
-            handover.restart();
+        handover.restart();
+    }
+
+    // What still shows around the picture then is the edge of the same workspace.
+    on_ProgressChanged: {
+        if (!root._growing || root._asked || root._progress < 0.985)
+            return;
+        root._asked = true;
+        root.covered();
     }
 
     padding: UiMetrics.gap
@@ -80,6 +95,8 @@ Controls.AbstractButton {
             id: picture
 
             readonly property real fromScale: frame.width / Math.max(1, root.stage.width)
+            readonly property real roundsBy: ScreenShape.radius - UiMetrics.iconRadius
+            readonly property real shownRadius: UiMetrics.iconRadius + roundsBy * root._progress
             readonly property real shownScale: fromScale + (1 - fromScale) * root._progress
 
             parent: root._growing ? root.stage : frame
@@ -89,7 +106,8 @@ Controls.AbstractButton {
             height: root._growing ? root.stage.height : frame.height
             scale: root._growing ? shownScale : 1
             transformOrigin: Item.TopLeft
-            radius: root._growing ? UiMetrics.iconRadius * (1 - root._progress) / shownScale : UiMetrics.iconRadius
+            // Ends as round as the screen's own corners, which it covers.
+            radius: root._growing ? shownRadius / shownScale : UiMetrics.iconRadius
             windows: root.pictures || root._growing ? root.windows : []
             backdrop: root.backdrop
         }
@@ -100,12 +118,14 @@ Controls.AbstractButton {
         target: root
         property: "_progress"
         to: 1
-        duration: UiMetrics.layoutDuration * 1.25
+        duration: UiMetrics.expansionDuration
         easing.type: Easing.BezierSpline
-        easing.bezierCurve: UiMetrics.motionCurve
+        easing.bezierCurve: UiMetrics.expansionCurve
         onFinished: {
-            root.covered();
-            unanswered.restart();
+            if (root.current)
+                root.settle();
+            else
+                unanswered.restart();
         }
     }
 
