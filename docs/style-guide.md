@@ -120,7 +120,7 @@ Views that sit side by side, such as the indicator panels, change with a short d
 
 The panel springs are slower than the slide, so an open panel that resizes for a new view does not use them.
 
-Use the slide only when the views have an order the user can see. Without one, crossfade in place, as the notification popups and the notification center do. Views behind a segmented control also crossfade, because the selection already slides and shows the direction. The OSD scrolls its messages vertically and is a readout of its own.
+Use the slide only when the views have an order the user can see. Without one, crossfade in place, as the notification popups and the notification center do. Views behind a segmented control also crossfade, because the selection already slides and shows the direction. The views of a centered panel stay around its middle while its size changes, so both sides move alike. The OSD scrolls its messages vertically and is a readout of its own.
 
 ## Interaction
 

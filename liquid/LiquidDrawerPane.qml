@@ -15,10 +15,16 @@ Item {
     property real paneHeight: -1
     property real triggerPosition: NaN
     readonly property bool moving: motion.running
+    // Set by the group while the pane changes size around the frame's middle.
+    property real inset: 0
 
     // Shown by its group. Hidden panes get no input, and panes stay enabled so
     // their controls never take the disabled look.
     visible: false
+
+    transform: Translate {
+        x: root.inset
+    }
 
     function rest(shown: bool): void {
         motion.stop();

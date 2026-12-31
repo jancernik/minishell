@@ -285,6 +285,31 @@ TestCase {
         verify(!overview.visible);
     }
 
+    function test_centeredPanesChangeAroundTheMiddle() {
+        const group = createTemporaryObject(groupComponent, scene, {
+            duration: 180,
+            alignment: Qt.AlignHCenter
+        });
+        group.showPane("overview");
+        tryCompare(group, "phase", Liquid.LiquidContainer.Phase.Open, 1500);
+        const [overview, details, status] = group._pages;
+        const middle = pane => pane.mapToItem(scene, pane.width / 2, 0).x;
+        const fade = Liquid.LiquidDrawerGroup.ContentTransition.Fade;
+        group.showPane("details", NaN, fade);
+        for (let i = 0; i < 4; ++i) {
+            wait(16);
+            fuzzyCompare(middle(overview), 400, 0.5);
+            fuzzyCompare(middle(details), 400, 0.5);
+        }
+        group.showPane("status", NaN, fade);
+        wait(16);
+        fuzzyCompare(middle(details), 400, 0.5);
+        fuzzyCompare(middle(status), 400, 0.5);
+        tryCompare(group, "phase", Liquid.LiquidContainer.Phase.Open, 1500);
+        tryCompare(group, "contentSwitching", false, 500);
+        compare([status.inset, details.inset], [0, 0]);
+    }
+
     function test_aThirdPaneLetsTheFirstFinishLeaving() {
         const group = createTemporaryObject(groupComponent, scene, {
             duration: 180

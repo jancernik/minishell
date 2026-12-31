@@ -65,6 +65,13 @@ LiquidDrawer {
     property real _pendingTriggerX: NaN
     property string _duplicateSignature: ""
     property bool _ready: false
+    readonly property bool _centered: (root.alignment & Qt.AlignHCenter) !== 0 && root._alongX
+    property bool _centering: false
+    // The middle of the moving frame, measured from the panes' left edge.
+    readonly property real _middle: {
+        const frame = root.currentRect;
+        return frame.x + frame.width / 2 - root.contentRect.x - root._contentShift.x;
+    }
 
     placementValid: sceneWidth > 0 && sceneHeight > 0 && _activePane !== null
     // A resize keeps input. Sliding between panes holds it until the slide ends.
@@ -116,6 +123,18 @@ LiquidDrawer {
             pane.rest(shown && pane === root._activePane);
     }
 
+    // Panes of a centered drawer change size around the middle of the frame, so
+    // a switch grows or shrinks both sides alike.
+    function centerPanes(): void {
+        for (const pane of root._pages)
+            pane.inset = root._centering ? root._middle - pane.width / 2 : 0;
+    }
+
+    function finishCentering(): void {
+        if (root.settled && !root.contentSwitching)
+            root._centering = false;
+    }
+
     function activateSelectedPane(): void {
         const next = root.selectedPaneId ? root.paneFor(root.selectedPaneId) : root._pages[0] ?? null;
         const nextX = Number.isFinite(root._pendingTriggerX) ? root._pendingTriggerX : next?.triggerPosition ?? NaN;
@@ -154,6 +173,8 @@ LiquidDrawer {
         const time = Math.min(root.duration, UiMetrics.layoutDuration);
         old.slide(0, -distance, 0, time);
         next.slide(distance, 0, 1, time);
+        root._centering = root._centered;
+        root.centerPanes();
     }
 
     function warnDuplicatePanes(): void {
@@ -172,6 +193,10 @@ LiquidDrawer {
             console.warn("Liquid drawer has duplicate pane IDs: " + signature + "; the first declaration is used.");
     }
 
+    on_MiddleChanged: root.centerPanes()
+    on_CenteringChanged: root.centerPanes()
+    onSettledChanged: root.finishCentering()
+    onContentSwitchingChanged: root.finishCentering()
     onSelectedPaneIdChanged: {
         if (root._ready)
             root.activateSelectedPane();
@@ -185,10 +210,12 @@ LiquidDrawer {
             root._activePane.height = root.resolvedContentHeight;
     }
     onPhaseChanged: {
-        if (root.phase === LiquidContainer.Phase.Closed)
+        if (root.phase === LiquidContainer.Phase.Closed) {
+            root._centering = false;
             root.settleContent(false);
-        else if (root.phase === LiquidContainer.Phase.Preparing)
+        } else if (root.phase === LiquidContainer.Phase.Preparing) {
             root.settleContent(true);
+        }
     }
     onDurationChanged: {
         if (root.duration <= 0)
