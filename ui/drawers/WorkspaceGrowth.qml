@@ -28,6 +28,8 @@ Item {
     property bool _asked: true
 
     signal switchRequested(int index)
+    // The grown picture covers everything, and is about to give way.
+    signal arrived
 
     function tileAt(index: int): var {
         return root.tiles.itemAt(index);
@@ -76,15 +78,16 @@ Item {
 
     // The chosen workspace is on screen, below its picture.
     function settle(): void {
-        const arrived = root.heading;
+        root.arrived();
+        const index = root.heading;
         unanswered.stop();
         root.heading = -1;
         root.coverOpacity = 0;
-        for (let index = 0; index < root.tiles.count; index++) {
-            if (index === arrived)
-                root.tileAt(index).release();
+        for (let other = 0; other < root.tiles.count; other++) {
+            if (other === index)
+                root.tileAt(other).release();
             else
-                root.tileAt(index).drop();
+                root.tileAt(other).drop();
         }
     }
 

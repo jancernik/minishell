@@ -9,7 +9,8 @@ import qs.theme
 // opens from the key or the dot of the workspace on screen. Left and Right move
 // between workspaces, and Enter or a number goes to one. Going to a workspace or
 // another monitor in any way closes it. A picture chosen here grows into its
-// workspace, in place of Hyprland's own animation.
+// workspace, in place of Hyprland's own animation, and the panel stays as it is
+// until the picture hides it.
 LiquidDrawerGroup {
     id: root
 
@@ -102,6 +103,7 @@ LiquidDrawerGroup {
     edge: LiquidDrawer.Edge.Top
     alignment: Qt.AlignLeft
     emergeWidth: triggers.width
+    lingers: growth.heading >= 0
 
     onOpenChanged: HyprlandService.takeWorkspaceKeys(root.open)
     onLiveChanged: root.wakeWindows()
@@ -169,6 +171,7 @@ LiquidDrawerGroup {
         tiles: tileRepeater
         cover: coverPicture
         onSwitchRequested: index => HyprlandService.switchInstantly(root.triggers.workspaceId(index))
+        onArrived: root.vanish()
     }
 
     WorkspacePicture {
@@ -223,7 +226,7 @@ LiquidDrawerGroup {
 
                     workspaceId: root.triggers.workspaceId(index)
                     number: index + 1
-                    current: index === root.current
+                    current: index === (root.lingering ? growth.leaving : root.current)
                     pictures: root.presented
                     live: root.live
                     pictureHeight: root.pictureHeight

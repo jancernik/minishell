@@ -13,6 +13,7 @@ TestCase {
     property int current: 0
     property bool coverComplete: true
     property var asked: []
+    property int arrivals: 0
     property var first: null
     property var second: null
     property var third: null
@@ -60,6 +61,10 @@ TestCase {
         tiles: tileRow
         cover: picture
         onSwitchRequested: index => suite.asked = suite.asked.concat(index)
+        onArrived: {
+            suite.verify(growth.heading >= 0);
+            suite.arrivals++;
+        }
     }
 
     function reachFull(index: int): void {
@@ -81,6 +86,7 @@ TestCase {
         suite.current = 0;
         suite.coverComplete = true;
         suite.asked = [];
+        suite.arrivals = 0;
         for (const tile of [suite.first, suite.second, suite.third]) {
             tile.coming = false;
             tile.grown = false;
@@ -128,8 +134,10 @@ TestCase {
         growth.go(1, false);
         reachFull(1);
         compare(suite.second.end, "");
+        compare(suite.arrivals, 0);
         suite.current = 1;
         compare(suite.second.end, "released");
+        compare(suite.arrivals, 1);
         verify(!growth.active);
     }
 
@@ -157,6 +165,7 @@ TestCase {
         suite.current = 2;
         compare(suite.second.end, "released");
         compare(growth.heading, -1);
+        compare(suite.arrivals, 0);
         tryCompare(growth, "coverOpacity", 0);
     }
 

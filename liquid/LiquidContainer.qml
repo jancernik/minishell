@@ -34,6 +34,10 @@ LiquidShape {
     // While set too, the surface takes keyboard focus exclusively, so a
     // presentation opened from the keyboard gets keys without a click.
     property bool grabsKeyboard: false
+    // While set, closing gives up all input at once but leaves the panel in view.
+    // Clearing it lets the panel close, and vanish() removes it without motion.
+    property bool lingers: false
+    readonly property bool lingering: lingers && presented && !effectiveOpen
 
     // The attached edge as a LiquidDrawer.Edge, and the position of the line
     // the panel is attached to: the screen edge, or the bar's edge.
@@ -149,7 +153,7 @@ LiquidShape {
     visible: available && presented
     z: 100 + stackOrder
 
-    acceptsInput: presented
+    acceptsInput: presented && !lingering
 
     function show(): void {
         if (root.effectiveOpen && root.liquidSurface !== null)
@@ -159,6 +163,14 @@ LiquidShape {
 
     function hide(): void {
         root.open = false;
+    }
+
+    // Removes a closing panel that something else hides.
+    function vanish(): void {
+        if (root.phase !== LiquidContainer.Phase.Closing)
+            return;
+        root.rest(false);
+        root.finishClosing();
     }
 
     function toggle(): void {
@@ -226,7 +238,14 @@ LiquidShape {
     function beginClosing(): void {
         ++root._prepareGeneration;
         root.setPhase(LiquidContainer.Phase.Closing);
-        root.moveTo(root.closedRect, false);
+        if (!root.lingers)
+            root.moveTo(root.closedRect, false);
+    }
+
+    function finishClosing(): void {
+        root._openingSignalPending = false;
+        root.setPhase(LiquidContainer.Phase.Closed);
+        root.closed();
     }
 
     function sideStart(rectangle: rect): real {
@@ -340,9 +359,8 @@ LiquidShape {
 
     function completeMotion(): void {
         if (root.phase === LiquidContainer.Phase.Closing) {
-            root._openingSignalPending = false;
-            root.setPhase(LiquidContainer.Phase.Closed);
-            root.closed();
+            if (!root.lingers)
+                root.finishClosing();
             return;
         }
 
@@ -412,12 +430,16 @@ LiquidShape {
         }
     }
 
+    onLingersChanged: {
+        if (!lingers && phase === LiquidContainer.Phase.Closing)
+            root.moveTo(root.closedRect, false);
+    }
     onTargetRectChanged: root.retarget()
     onContactLineChanged: root.retarget()
     onClosedRectChanged: {
         if (phase === LiquidContainer.Phase.Closed)
             root.rest(false);
-        else if (phase === LiquidContainer.Phase.Closing)
+        else if (phase === LiquidContainer.Phase.Closing && !lingers)
             root.moveTo(root.closedRect, false);
     }
     onEdgeChanged: {

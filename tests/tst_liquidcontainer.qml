@@ -217,6 +217,71 @@ TestCase {
         compareRect(container.currentRect, container.targetRect);
     }
 
+    function openLingering(): var {
+        const container = createTemporaryObject(containerComponent, scene, {
+            duration: 120
+        });
+        container.show();
+        tryCompare(container, "phase", Liquid.LiquidContainer.Phase.Open, 1000);
+        container.lingers = true;
+        container.hide();
+        return container;
+    }
+
+    function test_aLingeringPanelStaysInViewWithoutInput() {
+        const container = openLingering();
+        verify(container.lingering);
+        verify(!container.acceptsInput);
+        verify(!container.acceptsContentInput);
+        wait(300);
+        compareRect(container.currentRect, container.targetRect);
+        verify(container.presented);
+    }
+
+    function test_aLingeringPanelClosesOnceItIsLet() {
+        const container = openLingering();
+        container.lingers = false;
+        verify(container.presented);
+        tryCompare(container, "presented", false, 1000);
+    }
+
+    function test_aLingeringPanelVanishesWithoutMotion() {
+        const container = openLingering();
+        const closed = createTemporaryObject(signalSpyComponent, testCase, {
+            target: container,
+            signalName: "closed"
+        });
+        container.vanish();
+        verify(!container.presented);
+        compare(closed.count, 1);
+        container.lingers = false;
+        compare(container.phase, Liquid.LiquidContainer.Phase.Closed);
+        compare(closed.count, 1);
+    }
+
+    function test_aLingeringPanelThatWasOpeningOpensFully() {
+        const container = createTemporaryObject(containerComponent, scene, {
+            duration: 120
+        });
+        container.show();
+        tryCompare(container, "phase", Liquid.LiquidContainer.Phase.Opening);
+        container.lingers = true;
+        container.hide();
+        wait(700);
+        verify(container.lingering);
+        compareRect(container.currentRect, container.targetRect);
+    }
+
+    function test_vanishLeavesAnOpenPanelAlone() {
+        const container = createTemporaryObject(containerComponent, scene, {
+            duration: 0
+        });
+        container.show();
+        tryCompare(container, "phase", Liquid.LiquidContainer.Phase.Open);
+        container.vanish();
+        compare(container.phase, Liquid.LiquidContainer.Phase.Open);
+    }
+
     function test_contentFadesInWithRoomAndOutFirst() {
         const container = createTemporaryObject(containerComponent, scene, {
             closedRect: Qt.rect(60, 30, 20, 0),

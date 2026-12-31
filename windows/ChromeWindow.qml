@@ -25,7 +25,7 @@ LiquidSurface {
     // The workspace preview hangs from the bar, so it brings the bar into view.
     readonly property bool barPeekRequested: {
         const chosen = root.barPeekMonitor !== "" && root.barPeekMonitor === root.monitorName;
-        return chosen || workspacePreview.open;
+        return chosen || workspacePreview.open || workspacePreview.lingering;
     }
     // A peek only lifts a bar that is out of view.
     readonly property bool barPeeking: root.barPeekRequested && (root.barHidden || root.barCovered)
