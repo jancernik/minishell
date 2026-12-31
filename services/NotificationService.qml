@@ -247,8 +247,9 @@ Singleton {
             return;
         const desktopEntry = entry.desktopEntry;
         const appName = entry.appName;
+        const origin = entry.origin;
         action.invoke();
-        root.focusApp(desktopEntry, appName);
+        root.focusApp(desktopEntry, appName, origin);
     }
 
     // Clicking a notification runs its default action. Without one, it
@@ -258,7 +259,7 @@ Singleton {
             root.invoke(entry, "default");
             return;
         }
-        root.focusApp(entry.desktopEntry, entry.appName);
+        root.focusApp(entry.desktopEntry, entry.appName, entry.origin);
         root.dismiss(entry);
     }
 
@@ -269,8 +270,9 @@ Singleton {
 
     // Quickshell sends no activation token, so the sender's window is
     // focused through Hyprland.
-    function focusApp(desktopEntry: string, appName: string): void {
+    function focusApp(desktopEntry: string, appName: string, origin: string): void {
         focusProbe.names = [desktopEntry, appName];
+        focusProbe.origin = origin;
         if (!focusProbe.names.every(name => !name))
             focusProbe.running = true;
     }
@@ -422,6 +424,7 @@ Singleton {
         id: focusProbe
 
         property var names: []
+        property string origin: ""
 
         command: ["hyprctl", "clients", "-j"]
         stdout: StdioCollector {
@@ -432,7 +435,7 @@ Singleton {
                 } catch (error) {
                     return;
                 }
-                const address = NotificationLogic.appWindow(clients, focusProbe.names);
+                const address = NotificationLogic.appWindow(clients, focusProbe.names, focusProbe.origin);
                 if (address !== "")
                     Hyprland.dispatch(`hl.dsp.focus({ window = "address:${address}" })`);
             }

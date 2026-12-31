@@ -155,6 +155,31 @@ TestCase {
         compare(NotificationLogic.appWindow(clients, []), "");
     }
 
+    function test_appWindowPrefersTheWindowOfTheSendingSite() {
+        const clients = [
+            {
+                address: "0x1",
+                class: "brave-browser",
+                focusHistoryID: 0
+            },
+            {
+                address: "0x2",
+                class: "brave-chat.example.com__-Default",
+                focusHistoryID: 2
+            },
+            {
+                address: "0x3",
+                class: "brave-chat.example.com__-Default",
+                focusHistoryID: 1
+            }
+        ];
+        const names = ["brave-browser", "Brave"];
+        compare(NotificationLogic.appWindow(clients, names, "chat.example.com"), "0x3");
+        compare(NotificationLogic.appWindow(clients, names, "https://Chat.example.com:443/"), "0x3");
+        compare(NotificationLogic.appWindow(clients, names, "example.com"), "0x1");
+        compare(NotificationLogic.appWindow(clients, names, ""), "0x1");
+    }
+
     function test_groupFollowsNewest() {
         const groups = NotificationLogic.group([
             {

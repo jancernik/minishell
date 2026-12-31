@@ -195,15 +195,26 @@ function soundCommand(hints, fallback) {
     return name !== "" ? ["canberra-gtk-play", "-i", name] : fallback ?? null;
 }
 
+// The host of an origin such as "https://chat.example.com:8443", in lower case.
+function siteHost(origin) {
+    return String(origin ?? "").toLowerCase().replace(/^[a-z][a-z0-9+.-]*:\/\//, "").replace(/[:/].*$/, "");
+}
+
 // The address of the most recently focused window whose class matches one of
-// `names`, a desktop entry or app name, or "".
-function appWindow(clients, names) {
+// `names`, a desktop entry or app name, or "". A web app's own window comes
+// first when `origin`, the site that sent the notification, has one.
+function appWindow(clients, names, origin) {
     const wanted = (names ?? []).map(name => String(name ?? "").toLowerCase()).filter(name => name !== "");
     const matches = client => [client?.class, client?.initialClass].some(value => {
             const windowClass = String(value ?? "").toLowerCase();
             return windowClass !== "" && wanted.some(name => windowClass === name || windowClass.endsWith("." + name));
         });
-    const found = (clients ?? []).filter(matches).sort((a, b) => a.focusHistoryID - b.focusHistoryID);
+    // Chromium names the window of a web app "<browser>-<host>_<path>-<profile>".
+    const site = siteHost(origin);
+    const showsSite = client => site !== "" && String(client?.class ?? "").toLowerCase().includes(`-${site}_`);
+    const recent = (clients ?? []).slice().sort((a, b) => a?.focusHistoryID - b?.focusHistoryID);
+    const own = recent.filter(showsSite);
+    const found = own.length > 0 ? own : recent.filter(matches);
     return found.length > 0 ? String(found[0].address) : "";
 }
 
