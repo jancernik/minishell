@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Layouts
 import qs.services
 import qs.ui.components
+import "../../services/ConfigLogic.js" as ConfigLogic
 import "SettingsModel.js" as SettingsModel
 
 // One schema setting as a labeled row. The control follows the setting: a
@@ -19,10 +20,7 @@ UiControlRow {
     property bool compact: false
     // Required for color settings.
     property SettingsColorPicker picker: null
-    readonly property var setting: {
-        void Config.schemaRevision;
-        return Config.settingMap[root.path] ?? null;
-    }
+    readonly property var setting: Config.setting(root.path)
     readonly property var value: Config.value(root.path, null)
     readonly property var options: root.setting?.enumValues ?? []
     readonly property var optionLabels: {
@@ -160,7 +158,10 @@ UiControlRow {
         tokens: root.tokens
         Accessible.name: root.title
         onEditingFinished: {
-            if (!Config.setValue(root.path, text.trim()))
+            const next = ConfigLogic.completedText(root.setting, text);
+            if (next === String(root.value ?? ""))
+                text = next;
+            else if (!Config.setValue(root.path, next))
                 text = String(root.value ?? "");
         }
     }

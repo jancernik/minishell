@@ -249,6 +249,60 @@ TestCase {
         };
     }
 
+    function test_entriesAreAddedOnlyWhenTheyFit() {
+        const schema = ConfigLogic.parseSchema(readSchema(), false);
+        const panels = schema.collections.find(collection => collection.path === "web.panels");
+        const values = {
+            web: {
+                panels: {
+                    chat: {
+                        url: "https://chat.example"
+                    }
+                }
+            }
+        };
+        const added = ConfigLogic.withEntry(values, panels, "side", {
+            url: "https://side.example"
+        });
+        compare(ConfigLogic.entryNames(added, panels), ["chat", "side"]);
+        compare(ConfigLogic.entryNames(values, panels), ["chat"]);
+        compare(ConfigLogic.withEntry(values, panels, "chat", {
+            url: "https://side.example"
+        }), null);
+        compare(ConfigLogic.withEntry(values, panels, "two words", {
+            url: "https://side.example"
+        }), null);
+        compare(ConfigLogic.withEntry(values, panels, "side", {
+            url: "side"
+        }), null);
+        compare(ConfigLogic.withEntry(values, panels, "side", {}), null);
+    }
+
+    function test_entrySettingsAreFoundByPath() {
+        const schema = ConfigLogic.parseSchema(readSchema(), false);
+        const setting = ConfigLogic.entrySettingAt(schema.collections, "web.panels.chat.width");
+        compare(setting.path, "web.panels.chat.width");
+        compare(setting.defaultValue, 60);
+        verify(ConfigLogic.entrySettingAt(schema.collections, "web.panels.chat.url").required);
+        compare(ConfigLogic.entrySettingAt(schema.collections, "web.panels.chat.nothing"), null);
+        compare(ConfigLogic.entrySettingAt(schema.collections, "web.browser"), null);
+    }
+
+    function test_addressesAreCompleted() {
+        const address = {
+            format: "uri"
+        };
+        compare(ConfigLogic.completedText(address, " chat.example/a "), "https://chat.example/a");
+        compare(ConfigLogic.completedText(address, "http://chat.example"), "http://chat.example");
+        compare(ConfigLogic.completedText(address, "192.168.1.20:8123"), "http://192.168.1.20:8123");
+        compare(ConfigLogic.completedText(address, "home.local/board"), "http://home.local/board");
+        compare(ConfigLogic.completedText(address, "local.example"), "https://local.example");
+        compare(ConfigLogic.completedText(address, ""), "");
+        compare(ConfigLogic.completedText({
+            format: ""
+        }, " chromium "), "chromium");
+    }
+
     function test_namedEntriesTakeTheirDefaults() {
         const schema = ConfigLogic.parseSchema(readSchema(), false);
         const panels = schema.collections.find(collection => collection.path === "web.panels");
@@ -359,6 +413,10 @@ TestCase {
         };
         schema.properties.cat.properties.named = {
             type: "object",
+            "x-ui": {
+                page: "p",
+                section: "s"
+            },
             additionalProperties: entry
         };
         compare(ConfigLogic.parseSchema(JSON.stringify(schema), false).collections[0].fields[0].key, "url");

@@ -60,6 +60,7 @@ const glyphs = {
     printer: "󰐪",
     vpn: "󰖂",
     plus: "󰐕",
+    web: "󰖟",
     copy: "󰆏",
     settings: "󰒓",
     screenshot: "󰹑",

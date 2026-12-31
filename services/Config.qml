@@ -79,12 +79,18 @@ Singleton {
         });
     }
 
+    // The setting at `path`, also one of an entry in a collection, or null.
+    function setting(path: string): var {
+        void root.schemaRevision;
+        return root.settingMap[path] ?? ConfigLogic.entrySettingAt(root.collections, path);
+    }
+
     // Bindings that call this re-evaluate when the values or the schema change.
     function value(path: string, fallback: var): var {
         void root.revision;
         void root.schemaRevision;
 
-        const setting = root.settingMap[path];
+        const setting = root.setting(path);
         const configured = ConfigLogic.lookup(root.overrides, path);
         if (configured.found && ConfigLogic.validateValue(setting, configured.value))
             return configured.value;
@@ -121,11 +127,36 @@ Singleton {
         return collection ? ConfigLogic.collectionEntries(root.overrides, collection) : [];
     }
 
+    // The names of the entries of `collection`, also of ones that lack a required field.
+    function entryNames(collection: var): var {
+        void root.revision;
+        return ConfigLogic.entryNames(root.overrides, collection);
+    }
+
+    function addEntry(collection: var, name: string, fields: var): bool {
+        const next = root.canEdit ? ConfigLogic.withEntry(root.overrides, collection, name, fields) : null;
+        if (next === null)
+            return false;
+        root.applyOverrides(next);
+        return true;
+    }
+
+    function removeEntry(collection: var, name: string): void {
+        if (!root.canEdit)
+            return;
+        const next = ConfigLogic.clone(root.overrides);
+        ConfigLogic.remove(next, `${collection.path}.${name}`);
+        root.applyOverrides(next);
+    }
+
+    // Whether `path` differs from its default, which a required setting has none of.
     function hasOverride(path: string): bool {
         void root.revision;
-        const setting = root.settingMap[path];
+        const setting = root.setting(path);
         const configured = ConfigLogic.lookup(root.overrides, path);
-        return configured.found && setting && !ConfigLogic.equal(configured.value, setting.defaultValue);
+        if (!configured.found || !setting || setting.required)
+            return false;
+        return !ConfigLogic.equal(configured.value, setting.defaultValue);
     }
 
     function activateSchema(candidate: var): void {
@@ -170,7 +201,7 @@ Singleton {
     }
 
     function setValue(path: string, value: var): bool {
-        const setting = root.settingMap[path];
+        const setting = root.setting(path);
         if (!root.canEdit || !ConfigLogic.validateValue(setting, value))
             return false;
 

@@ -178,6 +178,38 @@ function entrySetting(collection, field, name) {
     });
 }
 
+// The setting at `path` of an entry in one of `collections`, or null.
+function entrySettingAt(collections, path) {
+    for (const collection of collections) {
+        if (!path.startsWith(collection.path + "."))
+            continue;
+        const [name, key] = path.slice(collection.path.length + 1).split(".");
+        const field = collection.fields.find(field => field.key === key);
+        return field && safeKey.test(name) ? entrySetting(collection, field, name) : null;
+    }
+    return null;
+}
+
+// `values` with a new entry of `collection`, or null when its name is taken or
+// something about it does not fit.
+function withEntry(values, collection, name, fields) {
+    if (!safeKey.test(name) || lookup(values, `${collection.path}.${name}`).found)
+        return null;
+    const next = clone(values);
+    assign(next, `${collection.path}.${name}`, clone(fields));
+    return overrideProblems(next, [], [collection]).length === 0 ? next : null;
+}
+
+// Text the user typed for `setting`, tidied. An address may leave out how to reach it,
+// and one in the local network is taken to be without encryption.
+function completedText(setting, text) {
+    const typed = String(text).trim();
+    if (setting?.format !== "uri" || typed === "" || typed.includes("://"))
+        return typed;
+    const local = /^(localhost|[\d.]+|[^\/:]+\.(local|lan|home\.arpa))([:\/]|$)/i.test(typed);
+    return (local ? "http://" : "https://") + typed;
+}
+
 // `settings` with those of every entry that `values` has in `collections`.
 function settingsFor(values, settings, collections) {
     const entries = [];
@@ -321,9 +353,19 @@ function namedCollection(specification, path, categoryId) {
     collectSettings(entry.properties, `${path}.*`, categoryId, fields, {}, [], required);
     for (const field of fields)
         field.key = field.path.slice(path.length + 3);
+    const ui = isTable(specification["x-ui"]) ? specification["x-ui"] : {};
+    for (const keyword of ["page", "section", "icon", "entryTitle", "entryDetail"])
+        if (ui[keyword] !== undefined && typeof ui[keyword] !== "string")
+            throw new Error(`Schema UI ${keyword} for ${path} must be a string.`);
     return {
         path: path,
+        category: categoryId,
         title: String(specification.title || path),
+        page: ui.page ?? "",
+        section: ui.section ?? "",
+        icon: ui.icon ?? "device",
+        entryTitle: ui.entryTitle ?? "entry",
+        entryDetail: ui.entryDetail ?? "",
         fields: fields
     };
 }
@@ -476,7 +518,7 @@ function collectSettings(properties, prefix, categoryId, output, map, collection
 
 // The settings window pages in `ui`, each with its sections. Throws unless every
 // visible setting is placed on one of them and every dependency is a boolean setting.
-function collectPages(ui, visibleSettings, map) {
+function collectPages(ui, visibleSettings, collections, map) {
     const definitions = ui?.pages;
     if (!Array.isArray(definitions) || definitions.length === 0)
         throw new Error("Schema x-ui.pages must list the settings pages.");
@@ -493,7 +535,8 @@ function collectPages(ui, visibleSettings, map) {
             return {
                 id: section.id,
                 title: section.title,
-                layout: String(section.layout ?? "rows")
+                layout: String(section.layout ?? "rows"),
+                collection: collections.find(entry => entry.page === page.id && entry.section === section.id) ?? null
             };
         });
         result.push({
@@ -504,9 +547,15 @@ function collectPages(ui, visibleSettings, map) {
         });
     }
 
+    const isPlaced = item => {
+        const page = result.find(candidate => candidate.id === item.page);
+        return page !== undefined && page.sections.some(section => section.id === item.section);
+    };
+    for (const collection of collections)
+        if (!isPlaced(collection))
+            throw new Error(`Schema entries of ${collection.path} are not placed on a known page and section.`);
     for (const setting of visibleSettings) {
-        const page = result.find(candidate => candidate.id === setting.page);
-        if (!page || !page.sections.some(section => section.id === setting.section))
+        if (!isPlaced(setting))
             throw new Error(`Schema setting ${setting.path} is not placed on a known page and section.`);
         for (const dependency of setting.dependsOn)
             if (map[dependency]?.type !== "boolean")
@@ -641,7 +690,8 @@ function parseSchema(source, debugMode) {
 
     const hiddenCategories = nextCategories.filter(category => category.hidden).map(category => category.id);
     const visibleSettings = nextSettings.filter(setting => hiddenCategories.indexOf(setting.category) < 0);
-    const nextPages = collectPages(document["x-ui"], visibleSettings, nextMap);
+    const visibleCollections = nextCollections.filter(entry => hiddenCategories.indexOf(entry.category) < 0);
+    const nextPages = collectPages(document["x-ui"], visibleSettings, visibleCollections, nextMap);
 
     return {
         version: version,

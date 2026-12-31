@@ -37,12 +37,13 @@ function cardsFor(rows) {
     return cards;
 }
 
-function section(id, title, layout, rows) {
+function section(id, title, layout, rows, collection = null) {
     return {
         id,
         title,
         layout,
         rows,
+        collection,
         cards: cardsFor(rows)
     };
 }
@@ -53,9 +54,9 @@ function pageSections(pages, settings, pageId) {
         return [];
     const sections = page.sections.map(entry => {
         const rows = inSection(settings, page.id, entry.id);
-        return section(page.id + "/" + entry.id, entry.title, entry.layout, rows);
+        return section(page.id + "/" + entry.id, entry.title, entry.layout, rows, entry.collection);
     });
-    return sections.filter(entry => entry.rows.length > 0);
+    return sections.filter(entry => entry.rows.length > 0 || entry.collection);
 }
 
 function words(query) {
@@ -65,6 +66,13 @@ function words(query) {
 function matches(setting, page, sectionEntry, queryWords) {
     const own = [setting.title, setting.group, setting.keywords, setting.path];
     const haystack = own.concat([sectionEntry.title, page.title]).join(" ").toLowerCase();
+    return queryWords.every(word => haystack.indexOf(word) >= 0);
+}
+
+// Entries that the user names match as a whole, by what their fields are called.
+function collectionMatches(collection, page, sectionEntry, queryWords) {
+    const titles = collection.fields.map(field => field.title);
+    const haystack = titles.concat([collection.title, sectionEntry.title, page.title]).join(" ").toLowerCase();
     return queryWords.every(word => haystack.indexOf(word) >= 0);
 }
 
@@ -90,6 +98,14 @@ function search(pages, settings, query) {
     for (const page of pages) {
         result.counts[page.id] = 0;
         for (const entry of page.sections) {
+            const collection = entry.collection;
+            if (collection && collectionMatches(collection, page, entry, queryWords)) {
+                const title = page.title + " · " + entry.title;
+                result.counts[page.id]++;
+                result.total++;
+                result.sections.push(section(page.id + "/" + entry.id, title, entry.layout, [], collection));
+                continue;
+            }
             const rows = inSection(settings, page.id, entry.id);
             const hits = rows.filter(setting => matches(setting, page, entry, queryWords));
             if (hits.length === 0)

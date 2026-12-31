@@ -15,10 +15,7 @@ Controls.Button {
     required property string path
     required property SettingsColorPicker picker
     property UiTokens tokens: UiPalette
-    readonly property var setting: {
-        void Config.schemaRevision;
-        return Config.settingMap[root.path] ?? null;
-    }
+    readonly property var setting: Config.setting(root.path)
     readonly property color value: String(Config.value(root.path, "#000000"))
     readonly property bool modified: Config.hasOverride(root.path)
     readonly property bool active: root.picker.visible && root.picker.path === root.path

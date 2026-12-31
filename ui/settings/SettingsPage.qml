@@ -25,6 +25,8 @@ Column {
             sourceComponent: {
                 if (entry.modelData.layout === "swatches")
                     return swatches;
+                if (entry.modelData.layout === "entries")
+                    return entries;
                 return entry.modelData.layout === "wash" ? wash : rows;
             }
 
@@ -39,6 +41,14 @@ Column {
             Component {
                 id: swatches
                 SwatchGrid {
+                    section: entry.modelData
+                    picker: root.picker
+                    tokens: root.tokens
+                }
+            }
+            Component {
+                id: entries
+                SettingsEntries {
                     section: entry.modelData
                     picker: root.picker
                     tokens: root.tokens

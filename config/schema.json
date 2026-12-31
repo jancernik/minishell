@@ -110,6 +110,22 @@
         ]
       },
       {
+        "id": "web",
+        "title": "Web panels",
+        "icon": "web",
+        "sections": [
+          {
+            "id": "panels",
+            "title": "Panels",
+            "layout": "entries"
+          },
+          {
+            "id": "browser",
+            "title": "Browser"
+          }
+        ]
+      },
+      {
         "id": "motion",
         "title": "Motion",
         "icon": "motion",
@@ -1267,8 +1283,7 @@
       "title": "Web panels",
       "description": "Websites in panels that grow from a screen edge. Add one with a table such as [web.panels.chat] that sets its url, and open it with the shortcut quickshell:web-chat or `qs ipc call web toggle chat`. Panels need a browser based on Chromium.",
       "x-ui": {
-        "order": 50,
-        "hidden": true
+        "order": 50
       },
       "properties": {
         "browser": {
@@ -1278,6 +1293,8 @@
           "title": "Browser",
           "description": "The command of the browser that shows the pages. It has to be based on Chromium.",
           "x-ui": {
+            "page": "web",
+            "section": "browser",
             "order": 10
           }
         },
@@ -1289,6 +1306,8 @@
           "title": "Memory limit",
           "description": "The memory in GiB that one browser can use before its pages are ended. Needs systemd.",
           "x-ui": {
+            "page": "web",
+            "section": "browser",
             "order": 20,
             "unit": "GiB"
           }
@@ -1296,6 +1315,13 @@
         "panels": {
           "type": "object",
           "title": "Panels",
+          "x-ui": {
+            "page": "web",
+            "section": "panels",
+            "icon": "web",
+            "entryTitle": "panel",
+            "entryDetail": "quickshell:web-{name}"
+          },
           "additionalProperties": {
             "type": "object",
             "required": ["url"],

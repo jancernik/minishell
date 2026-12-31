@@ -155,4 +155,39 @@ TestCase {
         compare(none.sections.length, 0);
         compare(none.counts.bar, 0);
     }
+
+    function test_entriesHaveASectionOfTheirOwn() {
+        const collection = {
+            title: "Panels",
+            fields: [
+                {
+                    title: "Address"
+                },
+                {
+                    title: "Edge"
+                }
+            ]
+        };
+        const webPages = [
+            {
+                id: "web",
+                title: "Web panels",
+                sections: [
+                    {
+                        id: "panels",
+                        title: "Panels",
+                        layout: "entries",
+                        collection
+                    }
+                ]
+            }
+        ];
+        const shown = SettingsModel.pageSections(webPages, [], "web");
+        compare(shown.length, 1);
+        compare(shown[0].collection, collection);
+        const found = SettingsModel.search(webPages, [], "panel edge");
+        compare(found.total, 1);
+        compare(found.sections[0].layout, "entries");
+        compare(SettingsModel.search(webPages, [], "clock").total, 0);
+    }
 }
