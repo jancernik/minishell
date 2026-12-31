@@ -116,6 +116,12 @@ Singleton {
             root.hide();
     }
 
+    // Lets the browsers save what they have. Called before the shell goes, because their
+    // processes are killed together with it.
+    function end(): void {
+        root.screen?.end();
+    }
+
     function build(): void {
         root.screenError = "";
         builder.running = true;

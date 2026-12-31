@@ -35,9 +35,9 @@ Scope {
 
     // Opens the next page that has no window yet.
     function advance(): void {
-        if (!WebPanels.screen || root.missingPages.length === 0 || root.opening !== "" || waiting.running)
+        if (!WebPanels.screen || root.missingPages.length === 0 || root.failed || root.notInstalled)
             return;
-        if (root.failed || root.notInstalled || joining.running)
+        if (root.opening !== "" || joining.running || waiting.running || closing.running)
             return;
         const page = root.missingPages[0];
         const process = main.running ? joining : main;
@@ -67,9 +67,17 @@ Scope {
         waiting.restart();
     }
 
+    // A page went. That is either the browser's end, which its process reports in a
+    // moment, or the page closed its own window.
+    function pageClosed(page: var): void {
+        closing.since = page.openedAt;
+        closing.restart();
+    }
+
+    // Returns once the browser has ended.
     function stop(): void {
         if (main.running)
-            main.signal(15);
+            WebPanels.screen?.end(root.processId);
     }
 
     onMissingPagesChanged: {
@@ -107,6 +115,10 @@ Scope {
         target: main
 
         function onExited(exitCode: int): void {
+            closing.stop();
+            // Without a browser to hand its page to, it would become one itself.
+            if (joining.running)
+                joining.signal(15);
             if (exitCode === 127) {
                 root.notInstalled = true;
                 root.opening = "";
@@ -125,6 +137,15 @@ Scope {
     Timer {
         id: waiting
         onTriggered: root.advance()
+    }
+
+    Timer {
+        id: closing
+
+        property double since: 0
+
+        interval: 500
+        onTriggered: root.restartLater(closing.since)
     }
 
     // A browser that shows no page after this long is asked again.

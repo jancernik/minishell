@@ -42,8 +42,10 @@ Scope {
         for (const wish of [setFullscreen, unsetFullscreen, setMaximized, unsetMaximized])
             wish.connect(() => Qt.callLater(root.fit));
         surface.surface.surfaceDestroyed.connect(() => {
-            if (root?.surface === surface)
-                root.surface = null;
+            if (root?.surface !== surface)
+                return;
+            WebPanels.browserOf(root)?.pageClosed(root);
+            root.surface = null;
         });
         root.fit();
     }

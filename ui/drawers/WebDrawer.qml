@@ -25,7 +25,7 @@ LiquidDrawerGroup {
             root.hide();
             return;
         }
-        if (!root.showPane(root.wanted))
+        if (!root.paneFor(root.wanted) || !root.showPane(root.wanted))
             return;
         // The grab only takes focus. It would withhold the pointer from other surfaces.
         root.grabsKeyboard = true;
@@ -65,6 +65,8 @@ LiquidDrawerGroup {
         model: ScriptModel {
             values: root.panels.map(panel => panel.name)
         }
+        // A panel that is moved to this edge while it is open has no pane at first.
+        onItemAdded: Qt.callLater(root.sync)
 
         WebPane {
             drawer: root

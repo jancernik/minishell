@@ -27,6 +27,11 @@ Module {
             Parameter { name: "surface"; type: "QWaylandSurface"; isPointer: true }
         }
         Method {
+            name: "end"
+            Parameter { name: "process"; type: "int" }
+        }
+        Method { name: "end"; isCloned: true }
+        Method {
             name: "release"
             Parameter { name: "object"; type: "QObject"; isPointer: true }
         }
@@ -34,5 +39,13 @@ Module {
             name: "giveCursorTo"
             Parameter { name: "object"; type: "QObject"; isPointer: true }
         }
+    }
+    Component {
+        file: "webhost.cpp"
+        name: "WebSurfaceItem"
+        accessSemantics: "reference"
+        prototype: "QWaylandQuickShellSurfaceItem"
+        exports: ["MinishellWebHost/WebSurfaceItem 1.0"]
+        exportMetaObjectRevisions: [256]
     }
 }

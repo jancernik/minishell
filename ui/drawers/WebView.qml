@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 
+import MinishellWebHost
 import QtQuick
-import QtWayland.Compositor
 import qs.services
 import qs.theme
 
@@ -44,7 +44,7 @@ Item {
         root.takeFocus();
     }
 
-    component BrowserWindow: ShellSurfaceItem {
+    component BrowserWindow: WebSurfaceItem {
         id: view
 
         // Menus open inside the panel, which cuts off what goes past its edge.

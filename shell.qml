@@ -79,6 +79,7 @@ ShellRoot {
         NotificationService.initialize();
         OsdStatusService.initialize();
     }
+    Component.onDestruction: WebPanels.end()
 
     SettingsWindow {
         id: settingsWindow

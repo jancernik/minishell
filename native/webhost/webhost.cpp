@@ -4,6 +4,8 @@
 #include "keyboard.h"
 #include "pointer.h"
 #include "protocols.h"
+#include <QtCore/QDeadlineTimer>
+#include <QtCore/QFile>
 #include <QtCore/QMimeData>
 #include <QtCore/QPointer>
 #include <QtGui/QClipboard>
@@ -17,21 +19,27 @@
 #include <QtQml/qqml.h>
 #include <QtQuick/QQuickItem>
 #include <QtQuick/QQuickWindow>
+#include <QtQuick/QSGNode>
 #include <QtWaylandCompositor/QWaylandBufferRef>
 #include <QtWaylandCompositor/QWaylandCompositorExtension>
 #include <QtWaylandCompositor/QWaylandOutput>
 #include <QtWaylandCompositor/QWaylandOutputMode>
 #include <QtWaylandCompositor/QWaylandQuickCompositor>
 #include <QtWaylandCompositor/QWaylandQuickItem>
+#include <QtWaylandCompositor/QWaylandQuickShellSurfaceItem>
 #include <QtWaylandCompositor/QWaylandSeat>
 #include <QtWaylandCompositor/QWaylandSurface>
 #include <QtWaylandCompositor/QWaylandView>
+#include <QtWaylandCompositor/QWaylandXdgShell>
 #include <QtWaylandCompositor/private/qwaylandpresentationtime_p.h>
 #include <QtWaylandCompositor/private/qwaylandsurface_p.h>
+#include <algorithm>
 #include <atomic>
+#include <csignal>
 #include <cmath>
 #include <ctime>
 #include <memory>
+#include <unistd.h>
 
 // Marks what takeClipboard() handed over, which Qt then reports like a page's own copy.
 static const QString handedOver = QStringLiteral("application/x-minishell-host");
@@ -51,6 +59,28 @@ public:
     WebHost() {
         setRetainedSelectionEnabled(true);
         connect(this, &QWaylandCompositor::createdChanged, this, &WebHost::prepare);
+    }
+
+    ~WebHost() override { end(); }
+
+    // Ends one browser, or all of them, and waits until they have written down what they
+    // have, such as new logins. Closing its windows makes a browser do that, a signal
+    // does not. They need their screen meanwhile.
+    Q_INVOKABLE void end(int process = 0) {
+        if (!isCreated()) return;
+        QSet<int> processes;
+        for (const QWaylandSurface *surface : surfaces()) {
+            const int owner = surface->client() ? int(surface->client()->processId()) : 0;
+            if (owner == 0 || owner == getpid() || (process > 0 && owner != process)) continue;
+            processes.insert(owner);
+            auto *window = QWaylandXdgSurface::findIn(const_cast<QWaylandSurface *>(surface));
+            if (window && window->toplevel()) window->toplevel()->sendClose();
+        }
+        const auto running = [&] { return std::any_of(processes.cbegin(), processes.cend(), &WebHost::runs); };
+        waitWhile(running, 2000);
+        for (const int browser : std::as_const(processes))
+            if (runs(browser)) ::kill(browser, SIGTERM);
+        waitWhile(running, 1000);
     }
 
     QQmlListProperty<QObject> data() { return {this, nullptr, &WebHost::append, nullptr, nullptr, nullptr}; }
@@ -152,6 +182,23 @@ protected:
     }
 
 private:
+    // Whether a process still runs. One that ended stays listed until its parent asks.
+    static bool runs(int process) {
+        QFile file(QStringLiteral("/proc/%1/stat").arg(process));
+        if (!file.open(QIODevice::ReadOnly)) return false;
+        const QByteArray state = file.readAll();
+        return state.mid(state.lastIndexOf(')') + 2, 1) != "Z";
+    }
+
+    // Keeps the screen going while `condition` holds, for so many milliseconds at most.
+    template <typename Condition> void waitWhile(Condition &&condition, int milliseconds) {
+        QDeadlineTimer patience(milliseconds);
+        while (!patience.hasExpired() && condition()) {
+            wl_display_flush_clients(display());
+            wl_event_loop_dispatch(wl_display_get_event_loop(display()), 10);
+        }
+    }
+
     void prepare() {
         if (!isCreated() || m_output) return;
         m_output = new QWaylandOutput(this, nullptr);
@@ -244,6 +291,19 @@ private:
     bool m_own = false;
 };
 
+// Shows a browser's window. A browser that is resized cuts its picture out of a larger
+// buffer, and later sends a buffer of the exact size with the same cut. Qt computes the
+// new corners then, but only draws with them once they are marked as changed.
+class WebSurfaceItem : public QWaylandQuickShellSurfaceItem {
+    Q_OBJECT
+protected:
+    QSGNode *updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *data) override {
+        QSGNode *node = QWaylandQuickShellSurfaceItem::updatePaintNode(oldNode, data);
+        if (node) node->markDirty(QSGNode::DirtyGeometry);
+        return node;
+    }
+};
+
 class WebHostPlugin : public QQmlExtensionPlugin {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID QQmlExtensionInterface_iid)
@@ -253,6 +313,7 @@ public:
         if (!qEnvironmentVariableIsSet("QT_WAYLAND_HARDWARE_INTEGRATION"))
             qputenv("QT_WAYLAND_HARDWARE_INTEGRATION", "linux-dmabuf-unstable-v1");
         qmlRegisterType<WebHost>(uri, 1, 0, "WebHost");
+        qmlRegisterType<WebSurfaceItem>(uri, 1, 0, "WebSurfaceItem");
     }
 };
 #include "webhost.moc"
