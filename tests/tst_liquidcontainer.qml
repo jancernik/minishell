@@ -330,6 +330,20 @@ TestCase {
         }
     }
 
+    function test_aPanelAtRestJoinsWhatItHangsFrom() {
+        const container = createTemporaryObject(containerComponent, scene, {
+            onBar: true,
+            duration: 0,
+            open: true
+        });
+        tryCompare(container, "phase", Liquid.LiquidContainer.Phase.Open);
+        compare(container.joins.w, Liquid.LiquidShape.Attachment.Bar);
+        container.onBar = false;
+        compare(container.joins.w, Liquid.LiquidShape.Attachment.TopEdge);
+        container.onBar = true;
+        compare(container.joins.w, Liquid.LiquidShape.Attachment.Bar);
+    }
+
     function test_aCarriedPanelStillOpens() {
         const container = createTemporaryObject(containerComponent, scene, {
             contactLine: 30,

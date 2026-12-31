@@ -403,7 +403,10 @@ LiquidShape {
         root._contentLevel = motion.content;
     }
 
-    onOnBarChanged: root._motion.pulls = root.onBar
+    onOnBarChanged: {
+        root._motion.pulls = root.onBar;
+        root.publishMotion();
+    }
     onRadiusChanged: root.publishMotion()
     onJoinRadiusChanged: root.publishMotion()
     onStartHeldChanged: root.publishMotion()
