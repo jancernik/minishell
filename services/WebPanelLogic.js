@@ -47,6 +47,12 @@ function pageFor(appId, pages) {
     return fitting.sort((left, right) => appIdFor(right.url).length - appIdFor(left.url).length)[0] ?? null;
 }
 
+// The name of the first of `panels` that shows a page of `host`, or "".
+function panelAt(panels, host) {
+    const shows = panel => host !== "" && appIdFor(panel.url).startsWith(`${host.toLowerCase()}_`);
+    return panels.find(shows)?.name ?? "";
+}
+
 // `percent` of `length`, with a rest that splits evenly, so what is centered in it
 // starts on a whole pixel.
 function centeredLength(length, percent) {

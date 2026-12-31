@@ -94,6 +94,11 @@ Singleton {
         return true;
     }
 
+    // Shows the panel with a page of `host`, and tells whether there is one.
+    function showSite(host: string): bool {
+        return root.show(WebPanelLogic.panelAt(root.panels, host));
+    }
+
     function hide(): void {
         root.current = "";
         root.monitor = "";

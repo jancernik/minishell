@@ -269,8 +269,10 @@ Singleton {
     }
 
     // Quickshell sends no activation token, so the sender's window is
-    // focused through Hyprland.
+    // focused through Hyprland. A site with a web panel has it opened instead.
     function focusApp(desktopEntry: string, appName: string, origin: string): void {
+        if (WebPanels.showSite(NotificationLogic.siteHost(origin)))
+            return;
         focusProbe.names = [desktopEntry, appName];
         focusProbe.origin = origin;
         if (!focusProbe.names.every(name => !name))

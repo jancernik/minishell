@@ -4,6 +4,29 @@ import "../services/WebPanelLogic.js" as WebPanelLogic
 TestCase {
     name: "WebPanelLogic"
 
+    function test_panelAt_finds_the_site() {
+        const panels = [
+            {
+                name: "home",
+                url: "http://10.0.0.2:8123/board"
+            },
+            {
+                name: "chat",
+                url: "https://me:pw@Chat.example.com/a"
+            },
+            {
+                name: "other",
+                url: "https://chat.example.com/b"
+            }
+        ];
+        compare(WebPanelLogic.panelAt(panels, "10.0.0.2"), "home");
+        compare(WebPanelLogic.panelAt(panels, "chat.example.com"), "chat");
+        compare(WebPanelLogic.panelAt(panels, "example.com"), "");
+        compare(WebPanelLogic.panelAt(panels, "chat.example"), "");
+        compare(WebPanelLogic.panelAt(panels, ""), "");
+        compare(WebPanelLogic.panelAt([], "chat.example.com"), "");
+    }
+
     function test_panelsShareABrowserByProfile() {
         const panels = [
             {
