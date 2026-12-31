@@ -52,6 +52,8 @@ fi
 
 # Where optional modules put their compiled parts, once one that is on has built them.
 for native in "$shell_dir"/modules/*/native; do
+    # Qt ignores a folder that is missing when the shell starts.
+    mkdir -p "$native/modules"
     export QML_IMPORT_PATH="$native/modules${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
 done
 
