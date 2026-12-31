@@ -174,6 +174,11 @@ function curveAt(curve, t) {
 function step(m, seconds, scale, curve) {
     if (m.done || seconds <= 0)
         return;
+    // The duration can become zero while a panel moves.
+    if (scale <= 0) {
+        place(m, m.toStart, m.toEnd, m.toTravel, m.open);
+        return;
+    }
     if (m.resizing)
         advanceResize(m, seconds, scale, curve);
     const elapsed = seconds / scale;

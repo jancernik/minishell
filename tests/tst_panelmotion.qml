@@ -211,6 +211,21 @@ TestCase {
         }
     }
 
+    function test_losingItsDurationFinishesAPanelAtOnce() {
+        const m = closedPanel();
+        open(m);
+        run(m, 10);
+        PanelMotion.step(m, frame, 0, curve);
+        verify(m.done);
+        compare(m.travel, 440);
+        compare(m.content, 1);
+        close(m);
+        run(m, 5);
+        PanelMotion.step(m, frame, 0, curve);
+        verify(m.done);
+        compare(outlined(m).depth, 0);
+    }
+
     function test_theScaleStretchesTheSpringsInTime() {
         const quick = closedPanel();
         const slow = closedPanel();
