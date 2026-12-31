@@ -18,7 +18,6 @@ QtObject {
             contrast: 1
         })
     property var specialMonitors: []
-    property var specialPanels: []
     property bool covered: false
     // Ids of the workspaces gone to with the picture, and in the ordinary way.
     property var switches: []

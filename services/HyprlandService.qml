@@ -29,8 +29,6 @@ Singleton {
     property var unnumberedMonitors: []
     // Names of the monitors with a special workspace open.
     property var specialMonitors: []
-    // The windows that hang from the bar, as HyprlandLogic.specialPanels() gives them.
-    property var specialPanels: []
     // The windows on ordinary workspaces, as HyprlandLogic.windows() gives them.
     property var windows: []
     // How Hyprland draws windows and animates workspaces, as windowStyle() and
@@ -292,7 +290,6 @@ Singleton {
         let occupied = [];
         let unnumbered = [];
         let special = [];
-        let panels = [];
         let windows = [];
         try {
             const state = JSON.parse(text);
@@ -300,7 +297,6 @@ Singleton {
             occupied = HyprlandLogic.occupied(state);
             unnumbered = HyprlandLogic.unnumberedMonitors(state);
             special = HyprlandLogic.specialMonitors(state);
-            panels = HyprlandLogic.specialPanels(state);
             windows = HyprlandLogic.windows(state);
         } catch (error) {
             return;
@@ -313,8 +309,6 @@ Singleton {
             root.unnumberedMonitors = unnumbered;
         if (!Lists.same(root.specialMonitors, special))
             root.specialMonitors = special;
-        if (JSON.stringify(root.specialPanels) !== JSON.stringify(panels))
-            root.specialPanels = panels;
         if (JSON.stringify(root.windows) !== JSON.stringify(windows))
             root.windows = windows;
         const names = new Set(Object.keys(covered).concat(Object.keys(root.coveredMonitors)));
