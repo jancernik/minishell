@@ -1,0 +1,147 @@
+import QtQuick
+import qs.theme
+
+// Goes from the workspace on screen to one chosen in the workspace preview,
+// whose picture grows to the whole screen. A picture of the workspace being
+// left covers the screen meanwhile, so Hyprland switches underneath at once and
+// the growing picture shows the windows live. Without that cover the switch
+// waits until the growing picture hides it.
+Item {
+    id: root
+
+    // Index of the workspace on screen.
+    required property int current
+    // One tile for each workspace. A tile has the functions grow(order), release()
+    // and drop(), and the properties `coming` and `grown`.
+    required property Repeater tiles
+    // The picture on the cover. Its isComplete() says whether it can be shown.
+    required property var cover
+    // The chosen workspace, or -1.
+    property int heading: -1
+    // The workspace on the cover.
+    property int leaving: current
+    property real coverOpacity: 0
+    readonly property bool active: heading >= 0 || coverOpacity > 0
+    // The cover follows the windows until the switch.
+    readonly property bool preparing: waiting.running
+    property int _order: 0
+    property bool _asked: true
+
+    signal switchRequested(int index)
+
+    function tileAt(index: int): var {
+        return root.tiles.itemAt(index);
+    }
+
+    // `covers` is whether the cover can show the workspace being left.
+    function go(index: int, covers: bool): void {
+        unanswered.stop();
+        uncover.stop();
+        if (root.heading < 0) {
+            root.leaving = root.current;
+            root.coverOpacity = 0;
+        }
+        root.heading = index;
+        root._asked = false;
+        root._order++;
+        root.tileAt(index).grow(root._order);
+        if (root.coverOpacity === 1)
+            root.askOnce();
+        else if (covers)
+            waiting.restart();
+    }
+
+    function askOnce(): void {
+        waiting.stop();
+        if (root._asked)
+            return;
+        root._asked = true;
+        root.switchRequested(root.heading);
+    }
+
+    // The growing picture hides what is below it.
+    function hidden(index: int): void {
+        if (index === root.heading)
+            root.askOnce();
+    }
+
+    function finished(index: int): void {
+        if (index !== root.heading)
+            return;
+        if (root.current === root.heading)
+            root.settle();
+        else
+            unanswered.restart();
+    }
+
+    // The chosen workspace is on screen, below its picture.
+    function settle(): void {
+        const arrived = root.heading;
+        unanswered.stop();
+        root.heading = -1;
+        root.coverOpacity = 0;
+        for (let index = 0; index < root.tiles.count; index++) {
+            if (index === arrived)
+                root.tileAt(index).release();
+            else
+                root.tileAt(index).drop();
+        }
+    }
+
+    // Another workspace came, or none, so everything makes way for it.
+    function letGo(): void {
+        waiting.stop();
+        unanswered.stop();
+        root._asked = true;
+        root.heading = -1;
+        for (let index = 0; index < root.tiles.count; index++)
+            root.tileAt(index)?.release();
+        uncover.restart();
+    }
+
+    visible: false
+    onCurrentChanged: {
+        if (root.heading < 0)
+            return;
+        // A workspace chosen just before this one can still arrive first.
+        if (root.current !== root.heading && !root.tileAt(root.current)?.coming)
+            root.letGo();
+        else if (root.current === root.heading && root.tileAt(root.heading).grown)
+            root.settle();
+    }
+
+    // Hyprland switches once the cover has been on screen for a frame.
+    FrameAnimation {
+        id: waiting
+
+        property int coveredFrom: 0
+
+        onTriggered: {
+            if (root.coverOpacity < 1) {
+                if (!root.cover.isComplete())
+                    return;
+                root.coverOpacity = 1;
+                waiting.coveredFrom = waiting.currentFrame;
+            } else if (waiting.currentFrame - waiting.coveredFrom >= 2) {
+                root.askOnce();
+            }
+        }
+    }
+
+    // Hyprland did not go there.
+    Timer {
+        id: unanswered
+        interval: 500
+        onTriggered: root.letGo()
+    }
+
+    NumberAnimation {
+        id: uncover
+        target: root
+        property: "coverOpacity"
+        to: 0
+        duration: UiMetrics.controlDuration
+        easing.type: Easing.BezierSpline
+        easing.bezierCurve: UiMetrics.motionCurve
+    }
+}
