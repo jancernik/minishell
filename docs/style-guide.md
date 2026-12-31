@@ -89,6 +89,8 @@ The values below are for a duration setting of 450. The default, 385, plays them
 | depth: response, damping ratio | 0.42 s, 0.9 | 0.31 s, 1.0 |
 | sides: response, damping ratio | 0.34 s, 1.0 | 0.40 s, 1.0 |
 
+A readout that follows a held key, such as the device switcher, plays the same springs at a setting of 160, so it keeps up with quick presses. It comes from the place of the old choice and returns into the new one, and the mark moves with the first frame. A press never waits for it.
+
 They live in `liquid/PanelMotion.js`, together with the radii, the bar's edge and the content fade. No other file decides how a panel moves. A change there reaches every panel on every edge, so check the corner panel, the notifications, the OSD and the power menu.
 
 ### The bar's edge
@@ -236,6 +238,8 @@ Do not present these as decided, and ask before building on them.
 | fading the old view out before the new one arrives | loses the sense of direction the slide gives |
 | shapes that swell on hover | movement without information |
 | right-click menus in panels | replaced by rows that open |
+| a pause before a change so that it can be seen | makes the key feel slow, while the panel's own opening can show the change |
+| a thick volume slider with the devices in one readout | not useful in practice, and it looked out of place |
 
 Staggered rows, blurred content and transitions made for one panel were left out for the same reason: they add movement without making anything clearer.
 

@@ -27,9 +27,9 @@ Item {
     property string lastSource: ""
     property var pendingSink: null
     property var pendingSource: null
-    // Name of a device chosen quietly, whose confirmation shows no message.
-    property string quietSink: ""
-    property string quietSource: ""
+    // A device was just chosen quietly, so changes show no message.
+    property bool quietSink: false
+    property bool quietSource: false
     property var levelSink: null
     property var levelSource: null
     property real sinkVolume: NaN
@@ -65,14 +65,16 @@ Item {
             sinkBaseline.stop();
             sinkCheck.stop();
             root.sinkCheckAttempts = 0;
-            root.pendingSink = null;
+            if (root.sink?.name === root.pendingSink?.name)
+                root.pendingSink = null;
         } else {
             root.sourceLevelReady = false;
             root.levelSource = null;
             sourceBaseline.stop();
             sourceCheck.stop();
             root.sourceCheckAttempts = 0;
-            root.pendingSource = null;
+            if (root.source?.name === root.pendingSource?.name)
+                root.pendingSource = null;
         }
         root.confirmDefault(kind);
     }
@@ -107,7 +109,7 @@ Item {
             if (node.ready && !root.sourceLevelReady && !sourceBaseline.running)
                 sourceBaseline.start();
         }
-        const quiet = node.name === (output ? root.quietSink : root.quietSource);
+        const quiet = output ? root.quietSink : root.quietSource;
         if (previous && previous !== node.name && !quiet) {
             const devices = output ? root.sinks : root.sources;
             OsdService.showMessage({
@@ -218,12 +220,12 @@ Item {
         if (output) {
             Pipewire.preferredDefaultAudioSink = node;
             root.pendingSink = node;
-            root.quietSink = quietly ? name : "";
+            root.quietSink = quietly;
             sinkPendingTimeout.restart();
         } else {
             Pipewire.preferredDefaultAudioSource = node;
             root.pendingSource = node;
-            root.quietSource = quietly ? name : "";
+            root.quietSource = quietly;
             sourcePendingTimeout.restart();
         }
         return true;
@@ -462,7 +464,7 @@ Item {
         interval: 1200
         onTriggered: {
             root.pendingSink = null;
-            root.quietSink = "";
+            root.quietSink = false;
         }
     }
 
@@ -471,7 +473,7 @@ Item {
         interval: 1200
         onTriggered: {
             root.pendingSource = null;
-            root.quietSource = "";
+            root.quietSource = false;
         }
     }
 }

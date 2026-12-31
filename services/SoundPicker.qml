@@ -5,17 +5,14 @@ import Quickshell
 import qs.services
 import "AudioLogic.js" as AudioLogic
 
-// The sound device stepped to while a key is held. Sound goes there once the key
-// is let go. The readout on the focused monitor shows it until then.
+// Steps through the sound devices with a key. Each press switches at once. While
+// the key's modifier is held, the readout on the focused monitor shows the devices.
 Singleton {
     id: root
 
-    // "output" or "input" while a key is held, otherwise empty.
-    property string kind: ""
-    property string name: ""
-    // The device in use when the key went down.
-    property string from: ""
-    readonly property bool active: kind !== ""
+    // The readout is wanted: the modifier is held, or a short press is still shown.
+    property bool active: false
+    property bool held: false
 
     // Makes the shell listen for the keys.
     function initialize(): void {
@@ -28,50 +25,61 @@ Singleton {
         return AudioService.pendingInput ?? AudioService.sourceNode;
     }
 
-    // Goes to the next device. Without a readout to show it on, the change is
-    // immediate. Returns false when there is no device.
+    // Switches to the next device of "output" or "input". A single device is only
+    // shown. Returns false when there is none.
     function step(kind: string): bool {
         const devices = kind === "output" ? AudioService.outputs : kind === "input" ? AudioService.inputs : [];
         if (!AudioService.available || devices.length === 0)
             return false;
-        const held = root.kind === kind ? devices.find(device => device.name === root.name) : null;
         const current = root.currentDevice(kind);
-        const name = (AudioLogic.next(devices, held ?? current) ?? devices[0]).name;
-        const from = root.kind === kind ? root.from : current?.name ?? "";
-        if (OsdService.isWithheld(AudioLogic.osdKey(kind)) || !OsdService.showDevices(kind, from, name)) {
-            root.cancel();
-            AudioService.cycle(kind);
+        const next = AudioLogic.next(devices, current) ?? devices[0];
+        const from = current?.name ?? next.name;
+        const withheld = OsdService.isWithheld(AudioLogic.osdKey(kind));
+        const shown = !withheld && OsdService.showDevices(kind, from, next.name);
+        if (next.name !== current?.name)
+            AudioService.choose(kind, next.name, shown);
+        if (!shown) {
+            root.finish();
             return true;
         }
-        root.kind = kind;
-        root.name = name;
-        root.from = from;
-        forgotten.restart();
+        root.active = true;
+        root.held = true;
+        least.restart();
+        most.restart();
         return true;
     }
 
-    function commit(): void {
-        if (!root.active)
-            return;
-        const kind = root.kind;
-        const name = root.name;
-        if (name !== root.currentDevice(kind)?.name)
-            AudioService.choose(kind, name, true);
-        root.cancel();
+    // The modifier was let go.
+    function release(): void {
+        root.held = false;
+        if (!least.running)
+            root.finish();
     }
 
-    function cancel(): void {
-        forgotten.stop();
-        root.kind = "";
-        root.name = "";
-        root.from = "";
+    function finish(): void {
+        least.stop();
+        most.stop();
+        root.held = false;
+        root.active = false;
+    }
+
+    // How long a short press is shown, counted from the press.
+    Timer {
+        id: least
+        objectName: "least"
+        interval: 350
+        onTriggered: {
+            if (!root.held)
+                root.finish();
+        }
     }
 
     // Letting go can go unnoticed, for example when the screen locks meanwhile.
     Timer {
-        id: forgotten
-        interval: 15000
-        onTriggered: root.cancel()
+        id: most
+        objectName: "most"
+        interval: 5000
+        onTriggered: root.finish()
     }
 
     Connections {
@@ -83,7 +91,7 @@ Singleton {
         }
 
         function onSoundKeyReleased(): void {
-            root.commit();
+            root.release();
         }
     }
 }

@@ -17,6 +17,8 @@ Liquid.LiquidDrawerGroup {
     property string _currentType: ""
     // Key of the readout on screen, empty while hidden.
     readonly property string currentKey: presented ? (_activePane?.request?.key ?? "") : ""
+    readonly property bool _switching: _currentType === "devices" && _activePane?.origin !== undefined
+    readonly property int _switchDuration: 160
     property var _held: null
     property bool _heldLocked: false
     property bool _showingHeld: false
@@ -29,6 +31,10 @@ Liquid.LiquidDrawerGroup {
     alignment: Qt.AlignHCenter
     contentTransition: Liquid.LiquidDrawerGroup.ContentTransition.Fade
     boundsMargin: 16
+    // The device switcher follows a held key, so it keeps up with quick presses.
+    duration: _switching ? Math.min(_switchDuration, Theme.liquidMotionDuration) : Theme.liquidMotionDuration
+    emergeFrom: _switching ? _activePane.origin : NaN
+    emergeWidth: _switching ? _activePane.originWidth : 72
     acceptsInput: false
 
     function textOf(value: var): string {
@@ -162,23 +168,17 @@ Liquid.LiquidDrawerGroup {
         return true;
     }
 
-    // Shows the devices of one direction of sound until the key is let go.
+    // Shows the devices of one direction of sound until SoundPicker is done.
     function showDevices(kind: string, from: string, picked: string): bool {
         const pane = kind === "output" ? outputs : kind === "input" ? inputs : null;
         if (pane === null)
             return false;
+        root._currentType = "devices";
         pane.show(from, picked);
         if (!root.present(pane, "devices", 0))
             return false;
         dismissTimer.stop();
         return true;
-    }
-
-    // Closes the device switcher once the key is up and the pick was seen.
-    function finishPick(): void {
-        const switching = root.open && root._currentType === "devices";
-        if (switching && !SoundPicker.active && root._activePane.shown)
-            root.withdraw();
     }
 
     function showLevel(payload: var): bool {
@@ -259,7 +259,10 @@ Liquid.LiquidDrawerGroup {
     Connections {
         target: SoundPicker
         function onActiveChanged(): void {
-            root.finishPick();
+            if (SoundPicker.active || !root.open || root._currentType !== "devices")
+                return;
+            root._activePane.aimAtMark();
+            root.withdraw();
         }
     }
 
@@ -404,14 +407,12 @@ Liquid.LiquidDrawerGroup {
         paneId: "outputs"
         kind: "output"
         drawer: root
-        onShownChanged: root.finishPick()
     }
     DeviceSwitcher {
         id: inputs
         paneId: "inputs"
         kind: "input"
         drawer: root
-        onShownChanged: root.finishPick()
     }
     LevelPane {
         id: level0

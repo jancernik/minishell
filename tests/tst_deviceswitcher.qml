@@ -31,122 +31,138 @@ TestCase {
 
     Component {
         id: osdComponent
-        UI.OsdDrawer {
-            duration: Theme.liquidMotionDuration
-        }
+        UI.OsdDrawer {}
+    }
+
+    Component {
+        id: sceneComponent
+        Item {}
     }
 
     function init() {
         Theme.liquidMotionDuration = 300;
-        SoundPicker.cancel();
+        SoundPicker.finish();
         const names = ["Dac", "Headphones", "Television"];
         AudioService.reset(names.map(name => AudioService.device(name, 0.5)), [AudioService.device("Microphone", 1)]);
     }
 
     function cleanup() {
-        SoundPicker.cancel();
+        SoundPicker.finish();
         Theme.liquidMotionDuration = 0;
     }
 
     // Presses the key, as SoundPicker does with the real readout.
-    function press(osd, picked, from = "Dac", kind = "output") {
-        SoundPicker.kind = kind;
-        SoundPicker.name = picked;
-        verify(osd.showDevices(kind, from, picked));
+    function press(osd, from, to, kind = "output") {
+        SoundPicker.active = true;
+        verify(osd.showDevices(kind, from, to));
     }
 
-    function test_theMarkStartsOnTheDeviceInUseAndMovesOnceItIsSeen() {
+    function test_theMarkLeavesTheOldDeviceWithTheFirstFrame() {
         const osd = createTemporaryObject(osdComponent, scene);
-        press(osd, "Headphones");
+        press(osd, "Dac", "Headphones");
         const pane = osd._activePane;
         const mark = findChild(pane, "device-mark");
-        const start = mark.x;
-        verify(!pane.readable);
-        compare(pane.markedIndex, 0);
+        const target = pane.placeOf(1).x;
         compare(osd.currentKey, "audio-output");
-        tryCompare(pane, "readable", true);
-        compare(mark.x, start);
-        tryCompare(pane, "markedIndex", 1);
-        verify(mark.x < mark.place.x);
-        tryVerify(() => mark.x === mark.place.x);
-        compare(findChild(pane, "device-ring").x, start);
-        // Another press moves on from there.
-        press(osd, "Television");
-        verify(mark.x < mark.place.x);
-        compare(pane.shown, false);
-        tryCompare(pane, "shown", true);
-        compare(findChild(pane, "device-ring").x, start);
+        compare(mark.x, 0);
+        tryVerify(() => mark.x > 0 && mark.x < target, 200);
+        verify(!osd.settled || osd._contentLevel < 1);
+        tryVerify(() => mark.x === target);
     }
 
-    function test_itStaysWhileTheKeyIsHeldAndClosesWhenItIsLetGo() {
-        const osd = createTemporaryObject(osdComponent, scene);
-        press(osd, "Headphones");
-        tryCompare(osd._activePane, "shown", true);
-        compare(findChild(osd, "osd-dismiss-timer").running, false);
-        verify(osd.open);
-        SoundPicker.commit();
-        compare(osd.open, false);
-        compare(AudioService.calls, ["choose output Headphones quietly"]);
-    }
-
-    function test_aShortPressStillShowsTheMove() {
-        const osd = createTemporaryObject(osdComponent, scene);
-        press(osd, "Headphones");
-        SoundPicker.commit();
-        compare(AudioService.calls.length, 1);
-        verify(osd.open);
+    function test_aChangedLayoutDoesNotMoveTheMark() {
+        const narrow = createTemporaryObject(sceneComponent, window);
+        const osd = createTemporaryObject(osdComponent, narrow);
+        press(osd, "Headphones", "Dac");
         const pane = osd._activePane;
-        tryCompare(pane, "shown", true);
-        compare(pane.markedIndex, 1);
-        compare(osd.open, false);
+        const mark = findChild(pane, "device-mark");
+        compare(pane.layout.columns, 1);
+        verify(mark.y > 0);
+        narrow.width = 1000;
+        narrow.height = 600;
+        compare(mark.y, 0);
+        verify(mark.x > 0);
     }
 
-    function test_aPressWhileItClosesContinuesFromTheNewDevice() {
-        const osd = createTemporaryObject(osdComponent, scene);
-        press(osd, "Headphones");
-        tryCompare(osd._activePane, "shown", true);
-        SoundPicker.commit();
-        verify(!osd.open);
-        press(osd, "Television", "Headphones");
-        const pane = osd._activePane;
-        verify(osd.open);
-        compare(findChild(pane, "device-ring").place.x, findChild(pane, "device-1").x);
-        tryCompare(pane, "shown", true);
-        compare(pane.markedIndex, 2);
-        verify(osd.open);
-    }
-
-    function test_aSingleDeviceShowsAndCloses() {
-        const osd = createTemporaryObject(osdComponent, scene);
-        press(osd, "Microphone", "Microphone", "input");
-        SoundPicker.commit();
-        verify(osd.open);
-        tryCompare(osd, "open", false);
-        verify(!osd.showDevices("other", "", ""));
-    }
-
-    function test_withoutMotionItIsStillSeen() {
+    function test_withoutMotionTheMarkIsThereAtOnce() {
         Theme.liquidMotionDuration = 0;
         const osd = createTemporaryObject(osdComponent, scene);
-        press(osd, "Headphones");
-        SoundPicker.commit();
+        press(osd, "Dac", "Headphones");
+        const pane = osd._activePane;
+        tryVerify(() => findChild(pane, "device-mark").x === pane.placeOf(1).x);
+    }
+
+    function test_anotherPressRedirectsTheMark() {
+        const osd = createTemporaryObject(osdComponent, scene);
+        press(osd, "Dac", "Headphones");
+        const mark = findChild(osd._activePane, "device-mark");
+        tryVerify(() => mark.x > 20);
+        const before = mark.x;
+        press(osd, "Headphones", "Dac");
+        verify(Math.abs(mark.x - before) < 1);
+        tryVerify(() => mark.x === 0);
+    }
+
+    function test_itRisesAtTheOldDeviceAndSinksAtTheNewOne() {
+        const osd = createTemporaryObject(osdComponent, scene);
+        press(osd, "Dac", "Television");
+        const middle = osd.sceneWidth / 2;
+        verify(osd.emergeFrom < middle);
+        verify(osd.emergeWidth > 100);
+        tryCompare(osd, "settled", true);
+        SoundPicker.finish();
+        verify(osd.emergeFrom > middle);
+        verify(!osd.open);
+    }
+
+    function test_itFollowsThePickerAndHasNoTimerOfItsOwn() {
+        const osd = createTemporaryObject(osdComponent, scene);
+        press(osd, "Dac", "Headphones");
+        compare(findChild(osd, "osd-dismiss-timer").running, false);
+        wait(400);
         verify(osd.open);
-        tryCompare(osd._activePane, "markedIndex", 1);
+        SoundPicker.finish();
+        verify(!osd.open);
+        // Pressed again while it closes, it comes back.
+        press(osd, "Headphones", "Television");
         verify(osd.open);
-        tryCompare(osd, "open", false);
+        compare(osd._activePane.markedIndex, 2);
+    }
+
+    function test_itIsFasterThanTheOtherReadouts() {
+        const osd = createTemporaryObject(osdComponent, scene);
+        verify(osd.showMessage({
+            key: "note",
+            text: "Copied"
+        }));
+        compare(osd.duration, 300);
+        press(osd, "Dac", "Headphones");
+        verify(osd.duration < 200);
+        Theme.liquidMotionDuration = 0;
+        compare(osd.duration, 0);
+    }
+
+    function test_theMicrophoneHasItsOwnReadout() {
+        const osd = createTemporaryObject(osdComponent, scene);
+        press(osd, "Dac", "Headphones");
+        const outputs = osd._activePane;
+        press(osd, "Microphone", "Microphone", "input");
+        verify(osd._activePane !== outputs);
+        compare(osd.currentKey, "audio-input");
+        compare(findChild(osd._activePane, "device-mark").x, 0);
+        verify(!osd.showDevices("other", "", ""));
     }
 
     function test_anotherReadoutTakesOverAndClosesByItself() {
         const osd = createTemporaryObject(osdComponent, scene);
-        press(osd, "Headphones");
-        tryCompare(osd._activePane, "shown", true);
+        press(osd, "Dac", "Headphones");
         verify(osd.showLevel({
             key: "audio-volume",
             label: "Volume",
             value: 40
         }));
         verify(findChild(osd, "osd-dismiss-timer").running);
-        SoundPicker.commit();
+        SoundPicker.finish();
         verify(osd.open);
         compare(osd.currentKey, "audio-volume");
     }
@@ -157,9 +173,8 @@ TestCase {
             key: "script:dictation",
             text: "Listening"
         }));
-        press(osd, "Headphones");
-        tryCompare(osd._activePane, "shown", true);
-        SoundPicker.commit();
+        press(osd, "Dac", "Headphones");
+        SoundPicker.finish();
         verify(osd.open);
         compare(osd.currentKey, "script:dictation");
     }
