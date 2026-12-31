@@ -34,7 +34,8 @@ const smallestWindow = 48;
 // The windows on ordinary workspaces, from the lowest to the topmost, without
 // those smaller than `smallestWindow`. `x`, `y`, `width` and `height` are fractions
 // of the part of its monitor that windows can use. `latest` marks the one a
-// workspace gives the focus to. `state` is as for coverage().
+// workspace gives the focus to, and `shown` those whose workspace a monitor shows.
+// `state` is as for coverage().
 function windows(state) {
     const monitors = new Map((state?.monitors ?? []).map(monitor => [monitor?.id, monitor]));
     const shown = (state?.clients ?? []).filter(client => {
@@ -51,6 +52,7 @@ function windows(state) {
         if (best === undefined || client.focusHistoryID < best.focusHistoryID)
             latest.set(client.workspace.id, client);
     }
+    const active = new Set((state?.monitors ?? []).map(monitor => monitor?.activeWorkspace?.id));
     return shown.map(client => {
         const usable = usableArea(monitors.get(client.monitor));
         return {
@@ -59,6 +61,7 @@ function windows(state) {
             workspace: client.workspace.id,
             fullscreen: client.fullscreen === 2,
             latest: latest.get(client.workspace.id) === client,
+            shown: active.has(client.workspace.id),
             x: (client.at[0] - usable.x) / usable.width,
             y: (client.at[1] - usable.y) / usable.height,
             width: client.size[0] / usable.width,
@@ -121,6 +124,30 @@ function workspaceAnimation(answer) {
 function instantSwitch(workspaceId, animation) {
     const focus = `hl.dispatch(hl.dsp.focus({ workspace = ${workspaceId} }))`;
     return `${animation.off} ${focus} hl.timer(function() ${animation.restore} end, { timeout = 60, type = "oneshot" })`;
+}
+
+// Lua that lets windows on hidden workspaces draw. Hyprland tells them that they
+// are suspended, and most then stop. Resizing one by nothing takes that back until
+// the next change of workspace. It would also cut the size that a pseudo-tiled
+// window remembers down to its tile, so those are tiled for that moment. Only
+// they change size when that is turned off, and nothing else tells them apart.
+function wakeWindows(addresses) {
+    const valid = addresses.filter(address => /^0x[0-9a-f]+$/.test(address ?? ""));
+    if (valid.length === 0)
+        return "";
+    return `for _, address in ipairs({ ${valid.map(address => `"${address}"`).join(", ")} }) do
+        local name = "address:" .. address
+        local window = hl.get_window(name)
+        if window and window.fullscreen == 0 then
+            local before = window.size
+            hl.dispatch(hl.dsp.window.pseudo({ action = "disable", window = name }))
+            local tiled = window.size
+            hl.dispatch(hl.dsp.window.resize({ x = 0, y = 0, relative = true, window = name }))
+            if tiled.x ~= before.x or tiled.y ~= before.y then
+                hl.dispatch(hl.dsp.window.pseudo({ action = "enable", window = name }))
+            end
+        end
+    end`;
 }
 
 // The number in a key binding's event for this shell, or 0 for any other event.

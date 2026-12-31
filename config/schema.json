@@ -64,6 +64,10 @@
           {
             "id": "spacing",
             "title": "Spacing"
+          },
+          {
+            "id": "preview",
+            "title": "Preview"
           }
         ]
       },
@@ -869,6 +873,18 @@
             "section": "indicator",
             "unit": "%",
             "displayScale": 100
+          }
+        },
+        "livePreviews": {
+          "type": "boolean",
+          "default": false,
+          "title": "Live pictures",
+          "description": "Keep the windows in the workspace preview moving. Uses some processor time while it is open.",
+          "x-ui": {
+            "order": 100,
+            "page": "workspaces",
+            "section": "preview",
+            "keywords": "overview thumbnail window video"
           }
         }
       }

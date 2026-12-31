@@ -29,6 +29,7 @@ LiquidDrawerGroup {
         const possible = UiMetrics.animate && HyprlandService.workspaceAnimation !== null;
         return possible && !HyprlandService.monitorCovered(root.monitorName);
     }
+    readonly property bool live: Theme.workspaceLivePreviews && root.open
     readonly property bool elsewhere: HyprlandService.focusedMonitorName !== monitorName
     readonly property size screenSize: Qt.size(Math.max(1, sceneWidth), Math.max(1, stage.height))
     readonly property real tileWidth: {
@@ -77,6 +78,18 @@ LiquidDrawerGroup {
         root.hide();
     }
 
+    // A window on a hidden workspace draws only when it is let to. Hyprland does
+    // not take this back when the preview closes, but at the next change of
+    // workspace. Until then the windows get no frames, so most stay still.
+    function wakeWindows(): void {
+        if (!root.live)
+            return;
+        const first = root.triggers.workspaceId(0);
+        const here = window => window.workspace >= first && window.workspace < first + root.count;
+        const hidden = HyprlandService.windows.filter(window => here(window) && !window.shown && !window.fullscreen);
+        HyprlandService.wakeWindows(hidden.map(window => window.address));
+    }
+
     // A fullscreen window would hide the picture that still grows over it, and a
     // workspace without a number has no picture.
     function coverable(destination: int): bool {
@@ -91,6 +104,7 @@ LiquidDrawerGroup {
     emergeWidth: triggers.width
 
     onOpenChanged: HyprlandService.takeWorkspaceKeys(root.open)
+    onLiveChanged: root.wakeWindows()
     onCurrentChanged: root.hide()
     onElsewhereChanged: {
         if (root.elsewhere)
@@ -102,6 +116,15 @@ LiquidDrawerGroup {
             return;
         root.choose(number - 1);
         event.accepted = true;
+    }
+
+    Connections {
+        target: HyprlandService
+        enabled: root.live
+
+        function onWindowsSuspended(): void {
+            root.wakeWindows();
+        }
     }
 
     Connections {
@@ -202,6 +225,7 @@ LiquidDrawerGroup {
                     number: index + 1
                     current: index === root.current
                     pictures: root.presented
+                    live: root.live
                     pictureHeight: root.pictureHeight
                     backdrop: wallpaper
                     stage: root.stage

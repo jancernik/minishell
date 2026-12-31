@@ -23,6 +23,8 @@ Controls.AbstractButton {
     // The area windows can use, above everything but the bar.
     required property Item stage
     readonly property var windows: HyprlandService.windows.filter(window => window.workspace === workspaceId)
+    // Whether the pictures follow their windows all the time.
+    property bool live: false
     readonly property bool growing: root._growing
     property bool _growing: false
     // From the picture's place in the tile to all of the stage.
@@ -119,7 +121,7 @@ Controls.AbstractButton {
             scale: root._growing ? shownScale : 1
             transformOrigin: Item.TopLeft
             z: root._growing ? root._order : 0
-            live: root._growing
+            live: root.live || root._growing
             // Ends as round as the screen's own corners, which it covers.
             radius: root._growing ? shownRadius / shownScale : UiMetrics.iconRadius
             windows: root.pictures || root._growing ? root.windows : []

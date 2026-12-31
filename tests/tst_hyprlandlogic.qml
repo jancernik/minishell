@@ -438,4 +438,29 @@ TestCase {
         });
         compare(windows.filter(window => window.latest).map(window => window.address).sort(), ["b", "c"]);
     }
+
+    function test_windowsOnAnActiveWorkspaceAreShown() {
+        const at = [1000, 100];
+        const size = [100, 100];
+        const windows = HyprlandLogic.windows({
+            clients: [placed("a", 1, at, size), placed("b", 2, at, size)],
+            monitors: [screen({
+                    activeWorkspace: {
+                        id: 2
+                    }
+                })]
+        });
+        compare(windows.filter(window => window.shown).map(window => window.address), ["b"]);
+    }
+
+    function test_wakingNamesEveryWindow() {
+        verify(HyprlandLogic.wakeWindows(["0x1a", "0x2b"]).includes('ipairs({ "0x1a", "0x2b" })'));
+    }
+
+    function test_wakingLeavesOutAnythingButAddresses() {
+        const code = HyprlandLogic.wakeWindows(['0x1" })', "0x2b", undefined, "window"]);
+        verify(code.includes('ipairs({ "0x2b" })'));
+        compare(HyprlandLogic.wakeWindows(["window", null]), "");
+        compare(HyprlandLogic.wakeWindows([]), "");
+    }
 }

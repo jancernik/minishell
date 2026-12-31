@@ -36,9 +36,13 @@ Singleton {
     // The key of the workspace on screen was pressed, or any workspace key while
     // they are taken. `number` is the key's.
     signal workspaceKeyPressed(int number)
+    // Hyprland may have told hidden windows again to stop drawing. `windows` is
+    // up to date.
+    signal windowsSuspended
     // Different each time the keys are taken, and 0 while they are not.
     property int workspaceKeysTaken: 0
     property int workspaceKeysSequence: 0
+    property bool _suspensionPending: false
 
     readonly property bool coverageKnown: !coverageProbe.busy && !coverageTimer.running
 
@@ -298,6 +302,10 @@ Singleton {
         const names = new Set(Object.keys(covered).concat(Object.keys(root.coveredMonitors)));
         if ([...names].some(name => covered[name] !== root.coveredMonitors[name]))
             root.coveredMonitors = covered;
+        if (root._suspensionPending) {
+            root._suspensionPending = false;
+            root.windowsSuspended();
+        }
     }
 
     function focusWorkspace(workspaceId: int): void {
@@ -313,6 +321,13 @@ Singleton {
         const code = HyprlandLogic.instantSwitch(workspaceId, root.workspaceAnimation);
         animationOff.restart();
         Quickshell.execDetached(["hyprctl", "eval", code]);
+    }
+
+    // Lets windows on hidden workspaces draw until windowsSuspended().
+    function wakeWindows(addresses: var): void {
+        const code = HyprlandLogic.wakeWindows(addresses);
+        if (code !== "")
+            Quickshell.execDetached(["hyprctl", "eval", code]);
     }
 
     // Has the workspace keys come here in place of switching.
@@ -398,8 +413,10 @@ Singleton {
         target: Hyprland
 
         function onRawEvent(event: HyprlandEvent): void {
-            if (root.coverageEvents.includes(event.name))
+            if (root.coverageEvents.includes(event.name)) {
+                root._suspensionPending = true;
                 root.refreshCoverage();
+            }
 
             if (event.name === "workspacev2") {
                 const parts = event.parse(2);
