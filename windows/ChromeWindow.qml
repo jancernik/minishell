@@ -307,10 +307,11 @@ LiquidSurface {
         height: root.height - y
     }
 
-    // Where the workspace being left stays in view, below the panels.
+    // Where the workspace being left stays in view, below the panels. LiquidSurface
+    // paints their surfaces at -1000, so this lies deeper and hides none of them.
     Item {
         id: workspaceCover
-        z: -0.5
+        z: -1001
         anchors.fill: workspaceStage
     }
 
