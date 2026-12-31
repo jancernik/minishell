@@ -23,6 +23,8 @@ Run `make check` before committing. It runs three steps, each also available as 
 - `make lint` runs `qmllint` on every QML file, including the tests, `shellcheck` on the shell scripts and `ruff` on the Python scripts.
 - `make test` runs `tests/run.sh`.
 
+`make native` builds the compiled part for web panels, which the shell otherwise does itself when it is needed. `native/webhost/plugins.qmltypes` describes its types to `qmllint` and is written by hand, so update it with the C++ code.
+
 `make test-live` runs the live test with the hotplug checks, and `make shaders` rebakes the shaders.
 
 Formatting uses Qt's `qmlformat` with `.qmlformat.ini`, `shfmt` with `.editorconfig`, and `ruff` with `ruff.toml`.
@@ -68,6 +70,8 @@ Each visible setting is placed with `x-ui` keys:
 - `keywords` adds search terms. Search also matches titles, groups, sections, pages, and paths. `description` is used for the TOML comments only.
 
 The control follows the type: a switch for booleans, segments for up to four options and a select for more, a slider with a number field for numbers, a color button that opens the shared picker, a font select for `control: "font"`, and a text field for other strings. The window uses the fixed `SettingsPalette`, so a broken shell palette can always be repaired. `ui/settings/SettingsModel.js` builds the sections and search results and is covered by `tests/tst_settingsmodel.qml`; `tests/check-ui-schema.py` checks every placement.
+
+Tables that the user names, such as `[web.panels.chat]`, are an object with `additionalProperties` that describes one entry. A field in its `required` needs no `default`, and an entry without it is an error. The collection itself is placed with `page` and `section`, in a section with the layout `entries`. Its `x-ui` also takes an `icon`, `entryTitle` for one entry in button texts, and `entryDetail`, a text at the end of its row in which `{name}` is replaced. Read the entries with `Config.entries(path)`, which gives each with its name and all its fields.
 
 ### Add a setting
 

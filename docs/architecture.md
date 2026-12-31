@@ -14,6 +14,7 @@ Every visible part of the shell is a Wayland surface of its own, created through
 | OSD (`minishell-osd`) | overlay | full screen | while a readout shows |
 | critical notifications (`minishell-notifications`) | overlay | full screen | while one shows over a fullscreen window |
 | modal host (`minishell-modal`) | overlay | full screen | while a modal is open |
+| outside of web panels (`minishell-web-outside`) | overlay | full screen below the bar | while web panels are configured; takes a click only while one is open on another monitor |
 
 The settings window is an ordinary window. A hidden surface releases its graphics device, so the OSD, critical notification and modal hosts cost nothing while idle. Every mapped surface costs a render thread and graphics resources whatever its size, so the two corners of an edge share one strip, transparent and click-through between them.
 
@@ -21,7 +22,7 @@ The corner masks sit on the overlay layer so that the display looks rounded even
 
 ### Layer details
 
-The chrome surface covers the whole screen on the layer-shell `top` layer, reserves no space, and has an input region covering only its shapes, so every pointer event that misses a surface passes through. Fullscreen windows may cover it, except while the bar peeks; the surface then moves to the `overlay` layer. Quickshell sends a layer change with the next frame, and a covered surface may never get one, so a peek over a fullscreen window maps the surface anew. Hyprland also keeps showing a surface that came down from the `overlay` layer over a fullscreen window, so the bar then stays out of view on its own until that window is gone. The passive OSD has its own `overlay` layer surface with an empty input region, so it remains visible over fullscreen windows without bringing the bar along. It is unmapped when idle; the chrome surface yields one shape slot while it is shown to keep the per-monitor budget at eight.
+The chrome surface covers the whole screen on the layer-shell `top` layer, reserves no space, and has an input region covering only its shapes, so every pointer event that misses a surface passes through. Fullscreen windows may cover it, except while the bar peeks or a web panel is open; the surface then moves to the `overlay` layer. Quickshell sends a layer change with the next frame, and a covered surface may never get one, so a peek over a fullscreen window maps the surface anew. Hyprland also keeps showing a surface that came down from the `overlay` layer over a fullscreen window, so the bar then stays out of view on its own until that window is gone. The passive OSD has its own `overlay` layer surface with an empty input region, so it remains visible over fullscreen windows without bringing the bar along. It is unmapped when idle; the chrome surface yields one shape slot while it is shown to keep the per-monitor budget at eight.
 
 The bar's height is reserved by a separate one-pixel strut on the `bottom` layer. Its surface size never changes, so adjusting the bar height moves the reservation without resizing a layer surface. The painted bar is rounded to whole display pixels, so its edge stays sharp at fractional scales.
 
@@ -58,6 +59,33 @@ Qt Quick redraws a whole window whenever anything in it changes, and the chrome 
 ## Device switcher
 
 `SoundPicker` keeps the sound device stepped to while a key is held, and `AudioService` hears of it when the key is let go. `OsdDrawer` holds one `DeviceSwitcher` pane per direction of sound beside its snapshot panes. The pane is live, has no input region like the other readouts, and has no timer of its own to close: it leaves once the key is let go and the mark has reached the picked device.
+
+## Web panels
+
+The shell is a small Wayland compositor for the browsers of its web panels. A page is a surface of the browser, drawn as an item in the chrome window like any other content, so it moves, fades and is cut off with the panel.
+
+| part | role |
+| --- | --- |
+| `native/webhost/` | the QML module `MinishellWebHost`: the compositor, its one screen, keyboard, pointer, clipboard and cursors |
+| `services/WebPanels.qml` | which panel is open and where, the shortcuts' behavior, and building the module |
+| `services/WebScreen.qml` | the module's use from QML, loaded only once it is built |
+| `services/WebBrowser.qml` | one browser process per profile, its restarts |
+| `services/WebPage.qml` | the window of one page and its size |
+| `ui/drawers/WebDrawers.qml` and below | a drawer for each used edge, a pane for each panel, and the view of a page |
+| `web/` | the script that starts a browser, its extension and the fixes for single sites |
+
+The module uses private interfaces of Qt and has to be built for the installed version, so `native/build.sh --if-needed` runs before it is loaded. A shell without panels never builds or loads it.
+
+- The nested screen belongs to no window and stays for the whole session. Chromium ends when a screen goes away while it binds it, so pages must not get a screen per monitor. The window that shows a page drives the screen's frame clock, which gives the page the monitor's refresh rate.
+- Qt looks for a screen that belongs to the window an item is in. It finds none, so `WebView` hands the screen to each view, and to the menus and questions that a browser opens over its page. A surface without a screen gets no picture.
+- A view exists only while its panel can be seen. A hidden page gets no frame events, so it stops drawing. Only the open page is told that it is active, which lets the others notify.
+- A panel can open on one monitor while it still closes on another. The new view becomes the one whose frames the page waits for, and the old one keeps its last picture.
+- Chromium names its windows after the address they were started with, and `WebPanelLogic.pageFor()` finds the page of a window by that.
+- `end()` closes the browsers' windows and waits for up to two seconds before the shell goes. Browsers write down new logins only when they end in order.
+- A browser that ends is started again after a growing delay. After four quick ends in a row it stays off until its panel is opened.
+- A panel under a notification or an indicator's drawer is cut out where that lies over it. The pages are drawn above the liquid field, so they would cover it otherwise.
+
+An instance with `MINISHELL_ISOLATED=1` has no web panels, because it would open its pages in the browsers of the session's shell. `MINISHELL_WEB_DATA` gives it a directory of its own and with it panels, and `MINISHELL_WEB_ARGUMENTS` adds arguments for the browser.
 
 ## Monitors
 

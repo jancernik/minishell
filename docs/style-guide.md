@@ -132,6 +132,9 @@ Use the slide only when the views have an order the user can see. Without one, c
 - Hovering changes a control's fill. It does not change its size or the panel's shape.
 - Secondary actions sit in the row, behind a chevron that shows on hover and opens the row. At most one row in a list is open.
 - Every pointer action has a keyboard path, with the shared focus ring.
+- One web panel is open at a time, and it gives way to any other panel on its monitor, as they give way to it. Passive messages, such as popups and the volume, lie on top and close nothing.
+- A shortcut that opens a web panel shows it only while held, when held for longer than a tap.
+- When a panel moves to another monitor, it opens there at once while the old one still closes.
 - Opening a panel never starts expensive work such as a Bluetooth or Wi-Fi scan.
 - Modals are for decisions that interrupt, such as the power menu. Everything else is a panel.
 

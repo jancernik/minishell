@@ -14,15 +14,15 @@ LiquidDrawerPane {
     required property string modelData
     required property LiquidDrawerGroup drawer
     // The drawer is open here with this panel.
-    readonly property bool shown: root.drawer.open && root.drawer.activePaneId === root.paneId
+    readonly property bool shown: (root.drawer?.open ?? false) && root.drawer.activePaneId === root.paneId
     readonly property var page: WebPanels.pages.find(page => page.name === root.modelData) ?? null
     readonly property var settings: root.page?.panel ?? null
     readonly property var margins: WebPanelLogic.pageMargins(root.page?.edge ?? "top")
-    readonly property bool placed: root.settings !== null && root.drawer.sceneWidth > 0
+    readonly property bool placed: root.settings !== null && (root.drawer?.sceneWidth ?? 0) > 0
     readonly property size panelSize: {
         const drawer = root.drawer;
         if (!root.placed)
-            return Qt.size(drawer.fallbackContentWidth, drawer.fallbackContentHeight);
+            return Qt.size(drawer?.fallbackContentWidth ?? 0, drawer?.fallbackContentHeight ?? 0);
         const size = WebPanelLogic.panelSize(root.settings, drawer.sceneWidth, drawer.sceneHeight, drawer.contactY);
         return Qt.size(size.width, size.height);
     }
@@ -46,7 +46,7 @@ LiquidDrawerPane {
 
     // The page takes the size of the panel that shows it, and before that of any.
     function claim(): void {
-        if (root.placed && (root.shown || root.page.size.width <= 0))
+        if (root.page && root.placed && (root.shown || root.page.size.width <= 0))
             root.page.size = root.pageSize;
     }
 

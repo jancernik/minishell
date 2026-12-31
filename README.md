@@ -6,6 +6,7 @@ A small Quickshell shell for Hyprland. It provides:
 - a per-monitor five-workspace indicator, with a preview of the windows on each workspace;
 - right side status icons for Bluetooth, network, volume, and battery;
 - separate radii for the display, for surfaces, and for the joins between them;
+- websites in panels that grow out of any screen edge, each opened with its own key;
 - persistent, schema-backed settings with live preview;
 - a shared color palette and reusable QML controls with a live component gallery;
 - a reusable liquid presentation layer rendered as one signed distance field.
@@ -143,6 +144,44 @@ end
 
 hl.bind("SUPER + 1", go_or_show("1"))
 ```
+
+### Web panels
+
+A web panel shows a website in a panel that grows out of a screen edge. The page stays loaded while the panel is closed, so it opens at once, keeps its state and can notify. Settings → Web panels adds, changes and removes them, or `config.toml` does. Nothing extra runs while there are none.
+
+```toml
+[web.panels.chat]
+url = "https://chat.example.com"
+edge = "top"       # top, bottom, left or right
+width = 60         # percent of the screen
+height = 75        # percent of the screen below the bar
+preload = true     # load with the shell, or when first opened
+profile = ""       # panels with the same profile share logins and a browser
+```
+
+The panel is centered along its edge, and `width` or `height` at 100 fills the screen that way. Changes apply at once, and only a new address loads the page again.
+
+Each panel has a global shortcut named after it. A tap opens or closes it on the focused monitor. Held, it shows the panel until the key is let go, and then brings back what was open before.
+
+```lua
+hl.bind("SUPER + S", hl.dsp.global("quickshell:web-chat"))
+```
+
+IPC does the same from a script. `toggleOn` and `openOn` take a monitor as well, and `list` prints every panel with its state:
+
+```sh
+qs ipc -p ~/minishell call web toggle chat
+qs ipc -p ~/minishell call web openOn chat DP-1
+qs ipc -p ~/minishell call web close
+```
+
+One panel is open at a time. Opening another one, an indicator's panel, the notifications or the workspace preview closes it, and so does a click beside it on any monitor. Popups and the volume readout lie on top and leave it open. Escape belongs to the page. Over a fullscreen window the panel comes without the bar, from the screen's edge.
+
+Links to other sites open in the desktop's browser. A click on a page's notification opens its panel. Menus, file windows and questions of the browser appear inside the panel. A page that goes fullscreen, such as a video, fills the panel.
+
+Web panels need a browser based on Chromium, `chromium` by default, and a small compiled part. The shell builds that itself at its first start and after an update of Qt, in about ten seconds, with `gcc`, `pkg-config`, `wayland-protocols`, `qt6-wayland` and `qt6-declarative`. A panel says so when the browser is missing or the build fails. With `xdg-dbus-proxy` the browser's file window opens inside the panel, and with systemd each browser has a memory limit of its own, `memoryLimit` under `[web]`.
+
+The browsers keep their data in `~/.local/share/minishell-web`, apart from any other browser. Removing a panel leaves its data there. Styles and scripts for a single site go into `~/.config/minishell/web/`, named after the site, such as `chat.example.com.css`. A browser reads them when it starts.
 
 ## Appearance
 
@@ -366,6 +405,7 @@ Unlike IPC requests, status files survive shell reloads and restarts: the readou
 - Quickshell 0.3.2
 - Qt 6.12
 - Hyprland 0.57.2 with Lua configuration enabled
+- Chromium 159, only for web panels
 
 ## Documentation
 
