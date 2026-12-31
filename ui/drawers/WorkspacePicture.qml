@@ -18,10 +18,11 @@ ClippingRectangle {
     // The bar's height at this size. The wallpaper continues behind the bar.
     readonly property real barHeight: backdrop.barHeight * reduction
 
-    // Whether the wallpaper and every window are there in full.
+    // Whether the wallpaper and every window are there in full, as far as they can be.
     function isComplete(): bool {
-        const needed = root.backdrop.image.toString() !== "";
-        if (needed && detail.status !== Image.Ready)
+        // A file that is gone or unreadable never gets ready.
+        const settled = detail.status === Image.Ready || detail.status === Image.Error;
+        if (root.backdrop.image.toString() !== "" && !settled)
             return false;
         for (let index = 0; index < places.count; index++) {
             const picture = places.itemAt(index)?.children[0] as WindowPicture;
@@ -76,6 +77,7 @@ ClippingRectangle {
                 anchors.fill: parent
                 address: place.modelData.address
                 live: root.live
+                pictured: place.modelData.pictured
                 backdrop: root.backdrop.blurred
                 backdropArea: root.backdrop.areaBehind(place.modelData)
                 radius: place.rounding

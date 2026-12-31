@@ -463,4 +463,147 @@ TestCase {
         compare(HyprlandLogic.wakeWindows(["window", null]), "");
         compare(HyprlandLogic.wakeWindows([]), "");
     }
+
+    // A state with floating windows of these sizes, the one used last first.
+    function stateWithSizes(sizes: var, scale: real): var {
+        return {
+            monitors: [
+                {
+                    id: 0,
+                    name: "DP-1",
+                    x: 0,
+                    y: 0,
+                    width: 2560,
+                    height: 1440,
+                    scale: scale,
+                    activeWorkspace: {
+                        id: 1
+                    }
+                }
+            ],
+            clients: sizes.map((size, index) => ({
+                        address: "0x" + index.toString(16),
+                        at: [0, 0],
+                        size: size,
+                        monitor: 0,
+                        floating: true,
+                        focusHistoryID: index,
+                        workspace: {
+                            id: 1
+                        }
+                    }))
+        };
+    }
+
+    function test_picturesAreLimited_data() {
+        const many = (count, size) => new Array(count).fill(size);
+        return [
+            {
+                tag: "an ordinary desktop",
+                sizes: many(20, [2560, 1440]),
+                scale: 1,
+                pictures: 20
+            },
+            {
+                tag: "very many large windows",
+                sizes: many(1000, [2560, 1440]),
+                scale: 1,
+                pictures: 27
+            },
+            {
+                tag: "very many small windows",
+                sizes: many(1000, [60, 60]),
+                scale: 1,
+                pictures: 100
+            },
+            {
+                tag: "a scaled monitor has more pixels",
+                sizes: many(1000, [2560, 1440]),
+                scale: 2,
+                pictures: 6
+            },
+            {
+                tag: "a gigantic window among others",
+                sizes: [[200000, 200000], [800, 600]],
+                scale: 1,
+                pictures: 1
+            },
+            {
+                tag: "a window longer than a picture can be",
+                sizes: [[17000, 100], [16000, 100]],
+                scale: 1,
+                pictures: 1
+            }
+        ];
+    }
+
+    function test_picturesAreLimited(data) {
+        const windows = HyprlandLogic.windows(stateWithSizes(data.sizes, data.scale));
+        compare(windows.length, data.sizes.length);
+        compare(windows.filter(window => window.pictured).length, data.pictures);
+    }
+
+    function test_theWindowsUsedLastGetThePictures() {
+        const windows = HyprlandLogic.windows(stateWithSizes(new Array(40).fill([2560, 1440]), 1));
+        const pictured = windows.filter(window => window.pictured).map(window => Number(window.address));
+        compare(Math.max(...pictured), 26);
+    }
+
+    function test_monitorsWithAnOpenSpecialWorkspace() {
+        compare(HyprlandLogic.specialMonitors({
+            monitors: [
+                {
+                    name: "DP-1",
+                    specialWorkspace: {
+                        id: 0,
+                        name: ""
+                    }
+                },
+                {
+                    name: "DP-2",
+                    specialWorkspace: {
+                        address: "special:chat",
+                        name: "special:chat"
+                    }
+                },
+                {
+                    name: "DP-3"
+                }
+            ]
+        }), ["DP-2"]);
+        compare(HyprlandLogic.specialMonitors(null), []);
+    }
+
+    function test_noWorkspaceAnimationWhileAllAreOff() {
+        const answer = [[
+                {
+                    name: "workspaces",
+                    overridden: true,
+                    enabled: true,
+                    speed: 3,
+                    bezier: "ease",
+                    style: "slide"
+                }
+            ]];
+        const all = on => [
+                {
+                    option: "animations:enabled",
+                    bool: on
+                }
+            ];
+        verify(HyprlandLogic.styleOptions.includes("animations:enabled"));
+        verify(HyprlandLogic.workspaceAnimation(answer, all(true)) !== null);
+        verify(HyprlandLogic.workspaceAnimation(answer) !== null);
+        compare(HyprlandLogic.workspaceAnimation(answer, all(false)), null);
+    }
+
+    function test_holdersGiveBackOnlyTheirOwn() {
+        let holders = HyprlandLogic.holders([], "a", true);
+        holders = HyprlandLogic.holders(holders, "b", true);
+        holders = HyprlandLogic.holders(holders, "b", true);
+        compare(holders, ["a", "b"]);
+        compare(HyprlandLogic.holders(holders, "a", false), ["b"]);
+        compare(HyprlandLogic.holders(["b"], "a", false), ["b"]);
+        compare(HyprlandLogic.holders(["b"], "b", false), []);
+    }
 }

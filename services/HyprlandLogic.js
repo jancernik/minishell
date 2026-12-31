@@ -31,10 +31,36 @@ function occupied(state) {
 // is far above zero, as a window can shrink before its new size is known.
 const smallestWindow = 48;
 
+// How many display pixels the pictures of one monitor's windows can have in all.
+// That is about 27 windows as large as a 2560 x 1440 screen. A window counts for at
+// least `smallestPicture`, so many small ones are limited too. No picture is wider
+// or higher than a graphics card can hold.
+const picturePixels = 100e6;
+const smallestPicture = 1e6;
+const longestPicture = 16384;
+
+// The addresses of the clients that get a picture: those used last, as long as they
+// fit in `picturePixels` on their monitor. `monitors` maps ids to monitors.
+function pictured(clients, monitors) {
+    const spent = new Map();
+    const chosen = new Set();
+    for (const client of clients.slice().sort((a, b) => a.focusHistoryID - b.focusHistoryID)) {
+        const scale = monitors.get(client.monitor)?.scale || 1;
+        const sides = client.size.map(side => side * scale);
+        const total = (spent.get(client.monitor) ?? 0) + Math.max(smallestPicture, sides[0] * sides[1]);
+        if (Math.max(...sides) > longestPicture || total > picturePixels)
+            continue;
+        spent.set(client.monitor, total);
+        chosen.add(client.address);
+    }
+    return chosen;
+}
+
 // The windows on ordinary workspaces, from the lowest to the topmost, without
 // those smaller than `smallestWindow`. `x`, `y`, `width` and `height` are fractions
 // of the part of its monitor that windows can use. `latest` marks the one a
-// workspace gives the focus to, and `shown` those whose workspace a monitor shows.
+// workspace gives the focus to, `shown` those whose workspace a monitor shows, and
+// `pictured` those that can have a picture.
 // `state` is as for coverage().
 function windows(state) {
     const monitors = new Map((state?.monitors ?? []).map(monitor => [monitor?.id, monitor]));
@@ -52,6 +78,7 @@ function windows(state) {
         if (best === undefined || client.focusHistoryID < best.focusHistoryID)
             latest.set(client.workspace.id, client);
     }
+    const withPicture = pictured(shown, monitors);
     const active = new Set((state?.monitors ?? []).map(monitor => monitor?.activeWorkspace?.id));
     return shown.map(client => {
         const usable = usableArea(monitors.get(client.monitor));
@@ -62,6 +89,7 @@ function windows(state) {
             fullscreen: client.fullscreen === 2,
             latest: latest.get(client.workspace.id) === client,
             shown: active.has(client.workspace.id),
+            pictured: withPicture.has(client.address),
             x: (client.at[0] - usable.x) / usable.width,
             y: (client.at[1] - usable.y) / usable.height,
             width: client.size[0] / usable.width,
@@ -92,11 +120,20 @@ function unnumberedMonitors(state) {
     return unnumbered.map(monitor => monitor?.name ?? "");
 }
 
+// The monitors with a special workspace open, by name. `state` is as for coverage().
+function specialMonitors(state) {
+    const special = (state?.monitors ?? []).filter(monitor => monitor?.specialWorkspace?.name);
+    return special.map(monitor => monitor.name ?? "");
+}
+
 // Lua that turns the workspace animations off, and Lua that sets them as they
-// are now, as { off, restore }. `answer` is that of `hyprctl -j animations`.
+// are now, as { off, restore }. `answer` is that of `hyprctl -j animations`, and
+// `options` are as for windowStyle(), as one of them turns every animation off.
 // Null when they are off, inherited or unknown, or when a name holds anything
 // a quoted Lua string could not.
-function workspaceAnimation(answer) {
+function workspaceAnimation(answer, options) {
+    if ((options ?? []).some(option => option?.option === "animations:enabled" && option.bool === false))
+        return null;
     const find = leaf => answer?.[0]?.find?.(entry => entry?.name === leaf);
     const main = find("workspaces");
     if (!main?.enabled || !main.overridden)
@@ -129,8 +166,9 @@ function instantSwitch(workspaceId, animation) {
 // Lua that lets windows on hidden workspaces draw. Hyprland tells them that they
 // are suspended, and most then stop. Resizing one by nothing takes that back until
 // the next change of workspace. It would also cut the size that a pseudo-tiled
-// window remembers down to its tile, so those are tiled for that moment. Only
-// they change size when that is turned off, and nothing else tells them apart.
+// window remembers down to its tile, so those are tiled for that moment. Hyprland
+// does not say which they are, but they change size when that is turned off. One
+// that fits its tile exactly does not, and stays tiled.
 function wakeWindows(addresses) {
     const valid = addresses.filter(address => /^0x[0-9a-f]+$/.test(address ?? ""));
     if (valid.length === 0)
@@ -148,6 +186,12 @@ function wakeWindows(addresses) {
             end
         end
     end`;
+}
+
+// The holders of something after `owner` takes it or gives it back.
+function holders(current, owner, taken) {
+    const others = current.filter(other => other !== owner);
+    return taken ? others.concat([owner]) : others;
 }
 
 // The number in a key binding's event for this shell, or 0 for any other event.
@@ -175,7 +219,7 @@ function windowStyle(options) {
     };
 }
 
-const styleOptions = ["decoration:rounding", "general:border_size", "general:col.active_border", "general:col.inactive_border", "decoration:blur:enabled", "decoration:blur:size", "decoration:blur:passes", "decoration:blur:contrast"];
+const styleOptions = ["animations:enabled", "decoration:rounding", "general:border_size", "general:col.active_border", "general:col.inactive_border", "decoration:blur:enabled", "decoration:blur:size", "decoration:blur:passes", "decoration:blur:contrast"];
 
 // The first color of a border as #aarrggbb. Hyprland leaves out leading zeros.
 function borderColor(gradient) {

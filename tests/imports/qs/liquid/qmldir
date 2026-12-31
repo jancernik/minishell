@@ -1,0 +1,7 @@
+module qs.liquid
+LiquidContainer 1.0 ../../../../liquid/LiquidContainer.qml
+LiquidDismissal 1.0 ../../../../liquid/LiquidDismissal.qml
+LiquidDrawer 1.0 ../../../../liquid/LiquidDrawer.qml
+LiquidDrawerGroup 1.0 ../../../../liquid/LiquidDrawerGroup.qml
+LiquidDrawerPane 1.0 ../../../../liquid/LiquidDrawerPane.qml
+LiquidShape 1.0 ../../../../liquid/LiquidShape.qml

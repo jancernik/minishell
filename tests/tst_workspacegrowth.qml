@@ -55,6 +55,15 @@ TestCase {
         }
     }
 
+    FrameAnimation {
+        id: coveredFrames
+
+        property int count: 0
+
+        running: growth.coverOpacity === 1 && suite.asked.length === 0
+        onTriggered: count++
+    }
+
     WorkspaceGrowth {
         id: growth
         current: suite.current
@@ -145,7 +154,7 @@ TestCase {
         growth.go(1, true);
         tryCompare(suite, "asked", [1]);
         growth.go(2, true);
-        compare(suite.asked, [1, 2]);
+        tryCompare(suite, "asked", [1, 2]);
         verify(suite.third.order > suite.second.order);
         suite.current = 1;
         verify(suite.second.coming);
@@ -184,5 +193,69 @@ TestCase {
         growth.hidden(1);
         growth.hidden(1);
         compare(suite.asked, [1]);
+    }
+
+    function test_aSecondChoiceWithoutACoverWaitsForItsPicture_data() {
+        return [
+            {
+                tag: "before the first cover is there",
+                complete: false,
+                asked: []
+            },
+            {
+                tag: "under the first cover",
+                complete: true,
+                asked: [1]
+            }
+        ];
+    }
+
+    function test_aSecondChoiceWithoutACoverWaitsForItsPicture(data) {
+        suite.coverComplete = data.complete;
+        growth.go(1, true);
+        if (data.complete)
+            tryCompare(suite, "asked", [1]);
+        growth.go(2, false);
+        suite.coverComplete = true;
+        wait(120);
+        compare(suite.asked, data.asked);
+        growth.hidden(1);
+        compare(suite.asked, data.asked);
+        growth.hidden(2);
+        compare(suite.asked, data.asked.concat(2));
+    }
+
+    function test_theCoverIsOnScreenBeforeTheSwitch() {
+        coveredFrames.count = 0;
+        growth.go(1, true);
+        tryCompare(suite, "asked", [1]);
+        verify(coveredFrames.count >= 1, coveredFrames.count);
+    }
+
+    function test_aChoiceIsTakenBackOnlyBeforeTheSwitch() {
+        suite.coverComplete = false;
+        growth.go(1, true);
+        verify(growth.pending);
+        growth.cancel();
+        compare(growth.heading, -1);
+        compare(suite.second.end, "released");
+        suite.coverComplete = true;
+        wait(80);
+        compare(suite.asked, []);
+
+        growth.go(1, true);
+        tryCompare(suite, "asked", [1]);
+        verify(!growth.pending);
+        growth.cancel();
+        compare(growth.heading, 1);
+    }
+
+    function test_anotherPictureThatIsGrownEndsNothing() {
+        growth.go(1, true);
+        tryCompare(suite, "asked", [1]);
+        growth.finished(2);
+        wait(600);
+        compare(growth.heading, 1);
+        compare(suite.second.end, "");
     }
 }

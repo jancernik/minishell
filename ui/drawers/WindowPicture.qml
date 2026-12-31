@@ -19,7 +19,10 @@ ClippingRectangle {
     required property Item backdrop
     required property rect backdropArea
     property bool live: false
+    // Without a picture only the background shows.
+    property bool pictured: true
     readonly property bool complete: view.opacity === 1
+    readonly property var toplevel: root.pictured ? HyprlandService.toplevelForAddress(root.address) : null
     property int attempts: 0
     property bool asking: true
     // The window's size on its monitor, which stays the same while the picture
@@ -46,7 +49,7 @@ ClippingRectangle {
         live: root.live
         width: Math.max(root.width, sourceSize.width / 2)
         height: Math.max(root.height, sourceSize.height / 2)
-        captureSource: root.asking ? HyprlandService.toplevelForAddress(root.address)?.wayland ?? null : null
+        captureSource: root.asking ? root.toplevel?.wayland ?? null : null
         opacity: hasContent ? 1 : 0
         layer.enabled: hasContent
         layer.smooth: true
@@ -80,7 +83,7 @@ ClippingRectangle {
     Timer {
         interval: root.asking ? 120 : 1
         repeat: true
-        running: !view.hasContent && root.attempts < 12
+        running: root.pictured && !view.hasContent && root.attempts < 12
         onTriggered: {
             root.attempts++;
             root.asking = !root.asking;

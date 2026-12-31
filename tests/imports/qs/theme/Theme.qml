@@ -12,4 +12,6 @@ QtObject {
     property string osdScrollDirection: "top-to-bottom"
     readonly property color liquidBackdropColor: "#000000"
     readonly property real liquidBackdropOpacity: 0.38
+    readonly property int workspacesPerMonitor: 5
+    property bool workspaceLivePreviews: false
 }

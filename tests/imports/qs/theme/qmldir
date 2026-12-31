@@ -1,4 +1,5 @@
 module qs.theme
+singleton ScreenShape 1.0 ScreenShape.qml
 singleton Theme 1.0 Theme.qml
 singleton UiPalette 1.0 UiPalette.qml
 singleton UiMetrics 1.0 UiMetrics.qml

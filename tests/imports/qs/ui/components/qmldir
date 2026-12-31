@@ -1,0 +1,5 @@
+module qs.ui.components
+UiFocusRing 1.0 ../../../../../ui/components/UiFocusRing.qml
+UiNumberMotion 1.0 ../../../../../ui/components/UiNumberMotion.qml
+UiPointerCursor 1.0 ../../../../../ui/components/UiPointerCursor.qml
+UiTonalFill 1.0 ../../../../../ui/components/UiTonalFill.qml

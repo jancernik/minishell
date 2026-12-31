@@ -27,8 +27,11 @@ LiquidSurface {
         const chosen = root.barPeekMonitor !== "" && root.barPeekMonitor === root.monitorName;
         return chosen || workspacePreview.open || workspacePreview.lingering;
     }
-    // A peek only lifts a bar that is out of view.
-    readonly property bool barPeeking: root.barPeekRequested && (root.barHidden || root.barCovered)
+    // A peek only lifts a bar that is out of view, or about to be.
+    readonly property bool barPeeking: {
+        const outOfView = root.barHidden || root.barCovered || workspacePreview.growsToFullscreen;
+        return root.barPeekRequested && outOfView;
+    }
     // Set while the bar is above windows, through the slide out after a peek.
     property bool barLifted: false
     // Set from the end of a peek over a fullscreen window until that window is
@@ -301,7 +304,7 @@ LiquidSurface {
     // the area windows can use, which a hidden bar leaves to them.
     Item {
         id: workspaceStage
-        z: bar.z - 1
+        z: 999999
         y: root.barHidden ? 0 : root.barHeight
         width: root.width
         height: root.height - y

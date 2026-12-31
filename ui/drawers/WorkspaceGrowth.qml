@@ -22,6 +22,8 @@ Item {
     property int leaving: current
     property real coverOpacity: 0
     readonly property bool active: heading >= 0 || coverOpacity > 0
+    // A workspace is chosen, but Hyprland is not told yet.
+    readonly property bool pending: heading >= 0 && !_asked
     // The cover follows the windows until the switch.
     readonly property bool preparing: waiting.running
     property int _order: 0
@@ -47,10 +49,17 @@ Item {
         root._asked = false;
         root._order++;
         root.tileAt(index).grow(root._order);
-        if (root.coverOpacity === 1)
-            root.askOnce();
-        else if (covers)
-            waiting.restart();
+        waiting.stop();
+        waiting.reset();
+        waiting.coveredFrom = 0;
+        if (covers)
+            waiting.start();
+    }
+
+    // Takes back a choice that Hyprland is not told yet.
+    function cancel(): void {
+        if (root.pending)
+            root.letGo();
     }
 
     function askOnce(): void {
@@ -113,7 +122,8 @@ Item {
             root.settle();
     }
 
-    // Hyprland switches once the cover has been on screen for a frame.
+    // Hyprland switches once the cover has been on screen for a frame. By then the
+    // chrome surface has also reached the layer above fullscreen windows.
     FrameAnimation {
         id: waiting
 

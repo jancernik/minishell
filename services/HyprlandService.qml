@@ -27,6 +27,8 @@ Singleton {
     property var occupiedWorkspaces: []
     // Names of the monitors that show a workspace without a number.
     property var unnumberedMonitors: []
+    // Names of the monitors with a special workspace open.
+    property var specialMonitors: []
     // The windows on ordinary workspaces, as HyprlandLogic.windows() gives them.
     property var windows: []
     // How Hyprland draws windows and animates workspaces, as windowStyle() and
@@ -42,6 +44,8 @@ Singleton {
     // Different each time the keys are taken, and 0 while they are not.
     property int workspaceKeysTaken: 0
     property int workspaceKeysSequence: 0
+    // What has taken them.
+    property var _workspaceKeyOwners: []
     property bool _suspensionPending: false
 
     readonly property bool coverageKnown: !coverageProbe.busy && !coverageTimer.running
@@ -281,12 +285,14 @@ Singleton {
         let covered = null;
         let occupied = [];
         let unnumbered = [];
+        let special = [];
         let windows = [];
         try {
             const state = JSON.parse(text);
             covered = HyprlandLogic.coverage(state);
             occupied = HyprlandLogic.occupied(state);
             unnumbered = HyprlandLogic.unnumberedMonitors(state);
+            special = HyprlandLogic.specialMonitors(state);
             windows = HyprlandLogic.windows(state);
         } catch (error) {
             return;
@@ -297,6 +303,8 @@ Singleton {
             root.occupiedWorkspaces = occupied;
         if (!Lists.same(root.unnumberedMonitors, unnumbered))
             root.unnumberedMonitors = unnumbered;
+        if (!Lists.same(root.specialMonitors, special))
+            root.specialMonitors = special;
         if (JSON.stringify(root.windows) !== JSON.stringify(windows))
             root.windows = windows;
         const names = new Set(Object.keys(covered).concat(Object.keys(root.coveredMonitors)));
@@ -330,9 +338,11 @@ Singleton {
             Quickshell.execDetached(["hyprctl", "eval", code]);
     }
 
-    // Has the workspace keys come here in place of switching.
-    function takeWorkspaceKeys(taken: bool): void {
-        root.workspaceKeysTaken = taken ? ++root.workspaceKeysSequence : 0;
+    // Has the workspace keys come here in place of switching, until every `owner`
+    // has given them back.
+    function takeWorkspaceKeys(owner: var, taken: bool): void {
+        root._workspaceKeyOwners = HyprlandLogic.holders(root._workspaceKeyOwners, owner, taken);
+        root.workspaceKeysTaken = root._workspaceKeyOwners.length > 0 ? ++root.workspaceKeysSequence : 0;
         workspaceKeysWriter.request();
     }
 
@@ -344,7 +354,7 @@ Singleton {
         try {
             const style = JSON.parse(text);
             if (!animationOff.running)
-                root.workspaceAnimation = HyprlandLogic.workspaceAnimation(style.animations);
+                root.workspaceAnimation = HyprlandLogic.workspaceAnimation(style.animations, style.options);
             const windowStyle = HyprlandLogic.windowStyle(style.options);
             if (JSON.stringify(windowStyle) !== JSON.stringify(root.windowStyle))
                 root.windowStyle = windowStyle;
