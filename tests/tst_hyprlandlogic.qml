@@ -21,7 +21,7 @@ TestCase {
                 id: active
             },
             specialWorkspace: {
-                id: special ?? 0
+                name: special ?? ""
             }
         };
     }
@@ -39,8 +39,15 @@ TestCase {
 
     function test_openSpecialWorkspaceCovers() {
         const covered = HyprlandLogic.coverage({
-            clients: [client(-98, 2)],
-            monitors: [monitor("DP-1", 1, -98), monitor("DP-2", 2)]
+            clients: [
+                {
+                    workspace: {
+                        name: "special:chat"
+                    },
+                    fullscreen: 2
+                }
+            ],
+            monitors: [monitor("DP-1", 1, "special:chat"), monitor("DP-2", 2, "special:home")]
         });
         compare(covered, {
             "DP-1": true,

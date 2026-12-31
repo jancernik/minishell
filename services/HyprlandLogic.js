@@ -9,12 +9,14 @@ function coverage(state) {
     if (!Array.isArray(state?.clients) || !Array.isArray(state?.monitors))
         return null;
     const fullscreen = state.clients.filter(client => client?.fullscreen === 2);
-    const workspaces = new Set(fullscreen.map(client => client.workspace?.id));
+    const ids = new Set(fullscreen.map(client => client.workspace?.id));
+    // Special workspaces have no id, only a name.
+    const names = new Set(fullscreen.map(client => client.workspace?.name));
     const covered = {};
     for (const monitor of state.monitors) {
-        const special = monitor?.specialWorkspace?.id ?? 0;
-        const specialCovered = special !== 0 && workspaces.has(special);
-        covered[monitor.name] = workspaces.has(monitor?.activeWorkspace?.id) || specialCovered;
+        const special = monitor?.specialWorkspace?.name ?? "";
+        const specialCovered = special !== "" && names.has(special);
+        covered[monitor.name] = ids.has(monitor?.activeWorkspace?.id) || specialCovered;
     }
     return covered;
 }
