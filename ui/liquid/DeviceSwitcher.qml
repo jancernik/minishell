@@ -9,21 +9,19 @@ import "../components" as Components
 import "DeviceSwitcherLayout.js" as DeviceSwitcherLayout
 
 // The devices of one direction of sound while a key steps through them. The mark
-// leaves the old device as the panel opens, and another press redirects it.
+// starts on the device in use and moves once it can be seen, so the change is
+// visible even after a short press. A ring stays on the device in use.
 Liquid.LiquidDrawerPane {
     id: root
 
     required property Liquid.LiquidDrawer drawer
     property alias kind: direction.kind
-    // Name of the device in use.
-    property string marked: ""
-    readonly property int markedIndex: root.indexOf(root.marked)
-    // Where along the edge the panel comes from, and where it returns to.
-    readonly property real origin: {
-        const start = (root.drawer.sceneWidth - root.layout.width) / 2 + root.sizes.padding;
-        return start + root.placeOf(root._originIndex).x + root.layout.cell / 2;
-    }
-    readonly property real originWidth: layout.cell + 2 * sizes.padding
+    // Names of the device in use when the key went down, and of the one stepped to.
+    property string from: ""
+    property string picked: ""
+    // The mark has reached the picked device and there was time to see it.
+    property bool shown: false
+    readonly property bool readable: visible && opacity > 0.5 && drawer.open && drawer.settled
     readonly property var request: ({
             key: AudioLogic.osdKey(root.kind)
         })
@@ -40,66 +38,55 @@ Liquid.LiquidDrawerPane {
         const available = Math.max(1, drawer.sceneWidth - 2 * drawer.boundsMargin);
         return DeviceSwitcherLayout.devices(direction.devices.length, longest, available, root.sizes);
     }
+    readonly property int fromIndex: root.indexOf(root.from)
+    readonly property int markedIndex: root.indexOf(root._departed ? root.picked : root.from)
 
-    property int _originIndex: 0
-    // The mark is `_progress` of the way from the device at `_fromIndex` to the
-    // marked one. A redirected mark starts at the point where it was.
-    property int _fromIndex: 0
-    property var _fromPoint: null
-    property real _progress: 1
-    readonly property var _markPlace: {
-        const from = root._fromPoint ?? root.placeOf(root._fromIndex);
-        const to = root.placeOf(root.markedIndex);
-        return {
-            x: from.x + (to.x - from.x) * root._progress,
-            y: from.y + (to.y - from.y) * root._progress
-        };
-    }
-    readonly property bool _onScreen: {
-        const Phase = Liquid.LiquidContainer.Phase;
-        return visible && drawer.phase !== Phase.Closed && drawer.phase !== Phase.Preparing;
+    property bool _departed: false
+    // Set before the mark departs, so its first move is animated too.
+    property bool _animated: false
+    readonly property bool _animate: _animated && UiMetrics.animate
+    readonly property bool _arrived: {
+        const away = Math.abs(mark.x - mark.place.x) + Math.abs(mark.y - mark.place.y);
+        return root._departed && away < 2;
     }
 
     function indexOf(name: string): int {
         return direction.devices.findIndex(device => device.name === name);
     }
 
-    function placeOf(index: int): var {
-        return DeviceSwitcherLayout.position(Math.max(0, index), root.layout, root.sizes);
-    }
-
-    // Moves the mark from one device to another, starting with the first frame on
-    // screen. A mark that is already there continues from where it is.
-    function show(from: string, to: string): void {
-        const redirected = root._onScreen;
-        const point = root._markPlace;
-        move.stop();
-        root._fromPoint = redirected ? point : null;
-        root._fromIndex = root.indexOf(from);
-        root._progress = 0;
-        root.marked = to;
-        move.redirected = redirected;
-        if (redirected)
-            move.start();
-        else
-            root._originIndex = root._fromIndex;
-    }
-
-    // Makes the marked device the place the panel returns to.
-    function aimAtMark(): void {
-        root._originIndex = root.markedIndex;
-    }
-
-    on_OnScreenChanged: {
-        if (_onScreen && _progress === 0)
-            move.start();
+    function show(from: string, picked: string): void {
+        if (!root.visible || !root.drawer.open) {
+            root._animated = false;
+            root._departed = false;
+        }
+        root.shown = false;
+        root.from = from;
+        root.picked = picked;
+        if (root._arrived)
+            sight.restart();
     }
 
     paneWidth: layout.width
     paneHeight: layout.height
     Accessible.role: Accessible.AlertMessage
     Accessible.name: direction.output ? "Sound output" : "Sound input"
-    Accessible.description: markedIndex < 0 ? "" : direction.label(direction.devices[markedIndex])
+    Accessible.description: {
+        const device = direction.devices[root.indexOf(root.picked)];
+        return device ? direction.label(device) : "";
+    }
+
+    onReadableChanged: {
+        if (readable)
+            lead.restart();
+        else
+            lead.stop();
+    }
+    on_ArrivedChanged: {
+        if (root._arrived)
+            sight.restart();
+        else
+            sight.stop();
+    }
 
     AudioDirection {
         id: direction
@@ -110,85 +97,108 @@ Liquid.LiquidDrawerPane {
         font.pixelSize: 14
         font.weight: Font.DemiBold
     }
-
-    Components.UiNumberMotion {
-        id: move
-
-        // The first move starts gently, because the panel is still opening.
-        property bool redirected: false
-
-        target: root
-        property: "_progress"
-        to: 1
-        duration: !UiMetrics.animate ? 0 : redirected ? UiMetrics.controlDuration : UiMetrics.layoutDuration
-        easing.bezierCurve: redirected ? UiMetrics.motionCurve : UiMetrics.expansionCurve
+    // Lets the content finish its fade, so the whole move is seen.
+    Timer {
+        id: lead
+        interval: 120
+        onTriggered: {
+            root._animated = true;
+            root._departed = true;
+        }
+    }
+    Timer {
+        id: sight
+        objectName: "device-sight"
+        interval: 150
+        onTriggered: root.shown = true
     }
 
-    component Names: Repeater {
-        id: names
+    component Cell: Rectangle {
+        property int index: 0
+        readonly property var place: DeviceSwitcherLayout.position(Math.max(0, index), root.layout, root.sizes)
 
-        property color ink
-
-        model: direction.devices
-
-        delegate: Item {
-            id: caption
-
-            required property var modelData
-            required property int index
-            readonly property var place: root.placeOf(index)
-
-            x: place.x
-            y: place.y
-            width: root.layout.cell
-            height: root.sizes.cell
-
-            Components.UiIcon {
-                x: 13
-                anchors.verticalCenter: parent.verticalCenter
-                name: AudioLogic.deviceIcon(caption.modelData, direction.output)
-                iconSize: 18
-                color: names.ink
-            }
-            Components.UiText {
-                x: 42
-                anchors.verticalCenter: parent.verticalCenter
-                width: parent.width - 54
-                variant: "title"
-                color: names.ink
-                text: direction.label(caption.modelData)
-            }
-        }
+        x: place.x
+        y: place.y
+        width: root.layout.cell
+        height: root.sizes.cell
+        radius: UiMetrics.cardRadius
     }
 
     Item {
         x: root.sizes.padding
         y: root.sizes.padding
 
-        Names {
-            ink: UiPalette.muted
+        Repeater {
+            model: direction.devices.length
+
+            delegate: Cell {
+                required index
+                color: UiPalette.raised
+            }
         }
-        // The names are drawn again inside the mark, so they stay readable where
-        // its edge crosses them.
-        Rectangle {
+        Cell {
+            objectName: "device-ring"
+            index: root.fromIndex
+            visible: root.fromIndex >= 0
+            color: "transparent"
+            border.width: 2
+            border.color: UiPalette.quiet
+        }
+        Cell {
             id: mark
             objectName: "device-mark"
-
+            index: root.markedIndex
             visible: root.markedIndex >= 0
-            x: root._markPlace.x
-            y: root._markPlace.y
-            width: root.layout.cell
-            height: root.sizes.cell
-            radius: UiMetrics.cardRadius
             color: UiPalette.action
-            clip: true
 
-            Item {
-                x: -mark.x
-                y: -mark.y
+            Behavior on x {
+                enabled: root._animate
 
-                Names {
-                    ink: UiPalette.inverse
+                Components.UiNumberMotion {
+                    duration: UiMetrics.layoutDuration
+                }
+            }
+            Behavior on y {
+                enabled: root._animate
+
+                Components.UiNumberMotion {
+                    duration: UiMetrics.layoutDuration
+                }
+            }
+        }
+        Repeater {
+            model: direction.devices
+
+            delegate: Cell {
+                id: caption
+
+                required property var modelData
+                required index
+                property color ink: index === root.markedIndex ? UiPalette.inverse : UiPalette.foreground
+
+                objectName: "device-" + index
+                color: "transparent"
+
+                Behavior on ink {
+                    enabled: root._animate
+
+                    Components.UiColorMotion {}
+                }
+
+                Components.UiIcon {
+                    x: 13
+                    anchors.verticalCenter: parent.verticalCenter
+                    name: AudioLogic.deviceIcon(caption.modelData, direction.output)
+                    iconSize: 18
+                    color: caption.ink
+                }
+                Components.UiText {
+                    x: 42
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width - 54
+                    variant: "title"
+                    color: caption.ink
+                    text: direction.label(caption.modelData)
                 }
             }
         }

@@ -248,7 +248,7 @@ hl.bind("XF86AudioRaiseVolume", hl.dsp.global("quickshell:volumeLimit"), { locke
 hl.bind("XF86AudioLowerVolume", hl.dsp.global("quickshell:volumeLimit"), { locked = true, repeating = true })
 ```
 
-One key can step through the devices. Each press switches at once, and the switcher at the bottom edge shows the devices with a mark that moves from the old one to the new one. It stays while the key's modifier is held and closes when it is let go. A short press shows it for a moment. The binding sends the shell the direction and a number that counts the presses. The shell answers by setting `MinishellSoundKey` to that number, and a press without an answer runs `~/.scripts/audio-cycle.sh`, so the key works without the shell too:
+One key can step through the devices while its modifier is held, and switch when it is let go. The switcher at the bottom edge opens with the mark on the device in use, moves it to the next one, and closes when the key is let go. A short press closes it as soon as the move has been seen. The binding sends the shell the direction and a number that counts the presses. The shell answers by setting `MinishellSoundKey` to that number, and a press without an answer runs `~/.scripts/audio-cycle.sh`, so the key works without the shell too:
 
 ```lua
 MinishellSoundKey = 0
@@ -260,21 +260,18 @@ local function sound_step(kind)
     hl.dispatch(hl.dsp.event("minishell-sound:" .. kind .. ":" .. this))
     hl.timer(function()
       if MinishellSoundKey < this then hl.exec_cmd("~/.scripts/audio-cycle.sh " .. kind) end
-    end, { timeout = 400, type = "oneshot" })
+    end, { timeout = 250, type = "oneshot" })
   end
 end
 hl.bind("SUPER + Tab", sound_step("output"))
 hl.bind("SUPER + SHIFT + Tab", sound_step("input"))
--- Both Super keys by number: by name, a release goes unnoticed while Tab is down.
-for _, key in ipairs({ "code:133", "code:134" }) do
+for _, key in ipairs({ "SUPER + Super_L", "SUPER + SHIFT + Super_L" }) do
   hl.bind(key, function()
     if not held then return end
     held = false
     hl.dispatch(hl.dsp.event("minishell-sound:done"))
-  end, { release = true, ignore_mods = true, transparent = true, non_consuming = true })
+  end, { release = true, transparent = true, non_consuming = true })
 end
--- The readouts have their own motion. Hyprland's fade on top makes them appear late.
-hl.layer_rule({ match = { namespace = "^minishell-osd$" }, no_anim = true })
 ```
 
 `audio-cycle.sh` can also be bound directly, and then switches with each press. It is PipeWire-only (requires `pw-dump`, `jq`, and `wpctl`), reads JSON to sort devices by node name, and silently does nothing with zero or one device or no server. The shell observes the confirmed switch and shows the OSD on its own:

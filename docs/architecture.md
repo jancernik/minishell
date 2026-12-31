@@ -57,9 +57,7 @@ Qt Quick redraws a whole window whenever anything in it changes, and the chrome 
 
 ## Device switcher
 
-A key press reaches `SoundPicker`, which switches the device at once and asks for the readout. Nothing in the readout decides or delays a switch. `SoundPicker` also decides how long it shows: while the modifier is held, at least a moment after a short press, and a few seconds at most if letting go went unnoticed. `OsdDrawer` holds one `DeviceSwitcher` pane per direction of sound, which draws the devices live and has no input region like the other readouts.
-
-`AudioService` keeps the device asked for last until PipeWire confirms it, so quick presses count on from there, and a late confirmation of an earlier press does not undo a newer one.
+`SoundPicker` keeps the sound device stepped to while a key is held, and `AudioService` hears of it when the key is let go. `OsdDrawer` holds one `DeviceSwitcher` pane per direction of sound beside its snapshot panes. The pane is live, has no input region like the other readouts, and has no timer of its own to close: it leaves once the key is let go and the mark has reached the picked device.
 
 ## Monitors
 

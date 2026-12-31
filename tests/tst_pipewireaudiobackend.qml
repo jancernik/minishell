@@ -234,7 +234,7 @@ TestCase {
         compare(mic.iconName, "mic-mute");
     }
 
-    function test_quietChoicesShowNoMessageAndLaterChangesDo() {
+    function test_aQuietChoiceShowsNoMessageAndLaterChangesDo() {
         const first = node("first", true);
         const second = node("second", true);
         Pipewire.nodes.values = [first, second];
@@ -247,26 +247,10 @@ TestCase {
         verify(backend.choose("output", first.name));
         Pipewire.defaultAudioSink = first;
         compare(OsdService.messageRequests.length, 1);
-    }
-
-    function test_aLateConfirmationKeepsTheLatestChoice() {
-        const first = node("first", true);
-        const second = node("second", true);
-        Pipewire.nodes.values = [first, second];
-        Pipewire.defaultAudioSink = first;
-        Pipewire.ready = true;
-        const backend = createTemporaryObject(backendComponent, scene);
-        backend.choose("output", second.name, true);
-        backend.choose("output", first.name, true);
+        verify(backend.choose("output", second.name, true));
+        tryCompare(backend, "quietSink", "", 2000);
         Pipewire.defaultAudioSink = second;
-        compare(backend.pendingSink.name, first.name);
-        compare(OsdService.messageRequests.length, 0);
-        Pipewire.defaultAudioSink = first;
-        compare(backend.pendingSink, null);
-        compare(OsdService.messageRequests.length, 0);
-        tryCompare(backend, "quietSink", false, 2000);
-        Pipewire.defaultAudioSink = second;
-        compare(OsdService.messageRequests.length, 1);
+        compare(OsdService.messageRequests.length, 2);
     }
 
     function test_volumeDuringSettlingBecomesSilentBaseline() {
