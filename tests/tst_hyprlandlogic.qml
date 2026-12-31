@@ -148,6 +148,64 @@ TestCase {
         compare(windows.map(window => window.address), ["older", "recent", "floating", "full"]);
     }
 
+    function test_windowsTooSmallForAPictureAreLeftOut_data() {
+        return [
+            {
+                tag: "negative",
+                size: [-13, -13],
+                listed: false
+            },
+            {
+                tag: "no size",
+                size: [0, 0],
+                listed: false
+            },
+            {
+                tag: "negative on one side",
+                size: [900, -8],
+                listed: false
+            },
+            {
+                tag: "just below the limit",
+                size: [900, 47],
+                listed: false
+            },
+            {
+                tag: "at the limit",
+                size: [48, 48],
+                listed: true
+            }
+        ];
+    }
+
+    function test_windowsTooSmallForAPictureAreLeftOut(data) {
+        const state = {
+            monitors: [
+                {
+                    id: 0,
+                    x: 0,
+                    y: 0,
+                    width: 1000,
+                    height: 1000
+                }
+            ],
+            clients: [
+                {
+                    address: "0x1",
+                    monitor: 0,
+                    workspace: {
+                        id: 1
+                    },
+                    at: [0, 0],
+                    size: data.size,
+                    focusHistoryID: 0
+                }
+            ]
+        };
+        compare(HyprlandLogic.windows(state).length, data.listed ? 1 : 0);
+        compare(HyprlandLogic.occupied(state), [1]);
+    }
+
     function test_hiddenAndSpecialWindowsAreLeftOut() {
         const at = [1000, 100];
         const size = [100, 100];

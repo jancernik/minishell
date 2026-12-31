@@ -26,15 +26,21 @@ function occupied(state) {
     return [...new Set(ids)].filter(id => id > 0).sort((a, b) => a - b);
 }
 
-// The windows on ordinary workspaces, from the lowest to the topmost. `x`, `y`,
-// `width` and `height` are fractions of the part of its monitor that windows can
-// use. `latest` marks the one a workspace gives the focus to. `state` is as for
-// coverage().
+// Hyprland gives windows sizes of zero and less on a workspace that is split very
+// often. A picture of one can make the graphics driver use up all memory. The limit
+// is far above zero, as a window can shrink before its new size is known.
+const smallestWindow = 48;
+
+// The windows on ordinary workspaces, from the lowest to the topmost, without
+// those smaller than `smallestWindow`. `x`, `y`, `width` and `height` are fractions
+// of the part of its monitor that windows can use. `latest` marks the one a
+// workspace gives the focus to. `state` is as for coverage().
 function windows(state) {
     const monitors = new Map((state?.monitors ?? []).map(monitor => [monitor?.id, monitor]));
     const shown = (state?.clients ?? []).filter(client => {
         const placed = client?.mapped !== false && client?.hidden !== true && client?.at && client?.size;
-        return placed && (client.workspace?.id ?? 0) > 0 && monitors.has(client.monitor);
+        const visible = placed && Math.min(...client.size) >= smallestWindow;
+        return visible && (client.workspace?.id ?? 0) > 0 && monitors.has(client.monitor);
     });
     const layer = client => client.fullscreen > 0 ? 2 : client.floating ? 1 : 0;
     // Hyprland counts up from 0 for the window that had focus last.
