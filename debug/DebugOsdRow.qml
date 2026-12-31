@@ -22,8 +22,7 @@ Item {
             key: kind,
             label,
             iconName: kind,
-            value,
-            audioSource: kind === "volume" ? false : null
+            value
         }, DebugState.monitor);
     }
 

@@ -200,6 +200,21 @@ function workspaceKey(data) {
     return match ? Number(match[1]) : 0;
 }
 
+// What a sound key's binding reported: `kind` "output" or "input" with the number
+// of the press, `kind` "done" when the key was let go, or null.
+function soundKey(data) {
+    const match = /^minishell-sound:(?:(output|input):([1-9]\d{0,8})|done)$/.exec(data ?? "");
+    if (!match)
+        return null;
+    return match[1] ? {
+        kind: match[1],
+        press: Number(match[2])
+    } : {
+        kind: "done",
+        press: 0
+    };
+}
+
 // How windows are drawn, from the answers of `hyprctl -j getoption` in the order
 // of `styleOptions`. `blur` is how far the background is blurred, in layout
 // pixels, or 0. It is the deviation of the Gaussian that comes closest.

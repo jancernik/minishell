@@ -74,6 +74,7 @@ ShellRoot {
         BrightnessService.initialize();
         KeyboardBacklightService.initialize();
         AudioService.initialize();
+        SoundPicker.initialize();
         NotificationService.initialize();
         OsdStatusService.initialize();
     }

@@ -384,6 +384,17 @@ TestCase {
         compare(HyprlandLogic.workspaceKey(undefined), 0);
     }
 
+    function test_onlySoundKeysOfThisShellAreRead() {
+        compare(HyprlandLogic.soundKey("minishell-sound:output:7"), {
+            kind: "output",
+            press: 7
+        });
+        compare(HyprlandLogic.soundKey("minishell-sound:input:12").kind, "input");
+        compare(HyprlandLogic.soundKey("minishell-sound:done").kind, "done");
+        for (const other of ["minishell-sound:output", "minishell-sound:output:0", "minishell-sound:both:1", "minishell-sound:done:1", "minishell-workspace:3", undefined])
+            compare(HyprlandLogic.soundKey(other), null);
+    }
+
     function option(name, type, value) {
         const answer = {
             option: name

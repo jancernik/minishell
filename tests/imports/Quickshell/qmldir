@@ -1,2 +1,3 @@
 module Quickshell
 ScriptModel 1.0 ScriptModel.qml
+Singleton 1.0 Singleton.qml

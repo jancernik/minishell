@@ -223,7 +223,9 @@ DDC detection uses the reported DRM connector, not detection order or bus number
 
 ### PipeWire audio
 
-`AudioService` is an optional client. It probes with `pw-cli` and loads the native PipeWire backend only after the server answers. It observes actual default output/input devices, volume, and mute state; existing external `wpctl` key bindings do not need to change. Output and microphone level changes use the compact level OSD. Confirmed default output and input changes show device messages in separate scroll groups. The first device observed after startup is silent. A newly selected device's volume and mute state seed a silent baseline after its PipeWire node is ready and a short settle; later changes show level OSD. If PipeWire is unavailable, default nodes are missing, or an action cannot be applied, the affected controls return `false` and no OSD is shown. There is no PulseAudio or command-line fallback.
+`AudioService` is an optional client. It probes with `pw-cli` and loads the native PipeWire backend only after the server answers. It observes actual default output/input devices, volume, and mute state; existing external `wpctl` key bindings do not need to change. Volume, mute and device changes show the sound readout at the bottom edge. The first device observed after startup is silent. A newly selected device's volume and mute state seed a silent baseline after its PipeWire node is ready and a short settle; later changes show the level. If PipeWire is unavailable, default nodes are missing, or an action cannot be applied, the affected controls return `false` and no OSD is shown. There is no PulseAudio or command-line fallback.
+
+The sound readout has two parts, the level and the devices, and a change shows the one it concerns. Pointing at the readout opens the other part above it: click a device to use it, drag the level or turn the wheel to set it, and click its icon to mute. A pointer that already rests there opens nothing until it moves. The readout stays while the pointer is on it, and shows above fullscreen windows.
 
 The optional IPC client can list devices or request changes without editing Hyprland bindings:
 
@@ -239,7 +241,7 @@ qs ipc -p ~/minishell call audio adjustOutput 5
 qs ipc -p ~/minishell call audio toggleInputMute
 ```
 
-`setOutput` and `setInput` submit a preference. The OSD reports only a confirmed default change. Changes from other PipeWire clients are observed too. Volume adjustments are clamped to 0–100%, and the list commands return `[]` when PipeWire is unavailable.
+`setOutput` and `setInput` submit a preference. The readout reports only a confirmed default change. Changes from other PipeWire clients are observed too. Volume adjustments are clamped to 0–100%, and the list commands return `[]` when PipeWire is unavailable.
 
 A volume key pressed at 0 or 100% changes nothing, so PipeWire reports nothing to show. A second binding on the same keys shows the level then, and does nothing in between:
 
@@ -248,7 +250,33 @@ hl.bind("XF86AudioRaiseVolume", hl.dsp.global("quickshell:volumeLimit"), { locke
 hl.bind("XF86AudioLowerVolume", hl.dsp.global("quickshell:volumeLimit"), { locked = true, repeating = true })
 ```
 
-Hyprland keybindings should call `~/.scripts/audio-cycle.sh` directly, not shell IPC, so cycling never depends on the shell. It is PipeWire-only (requires `pw-dump`, `jq`, and `wpctl`), reads JSON to sort devices by node name, and silently does nothing with zero or one device or no server. The shell observes the confirmed switch and shows the OSD on its own:
+One key can step through the devices while its modifier is held, and switch when it is let go. The binding sends the shell the direction and a number that counts the presses. The shell answers by setting `MinishellSoundKey` to that number, and a press without an answer runs `~/.scripts/audio-cycle.sh`, so the key works without the shell too:
+
+```lua
+MinishellSoundKey = 0
+local presses, held = 0, false
+local function sound_step(kind)
+  return function()
+    presses, held = presses + 1, true
+    local this = presses
+    hl.dispatch(hl.dsp.event("minishell-sound:" .. kind .. ":" .. this))
+    hl.timer(function()
+      if MinishellSoundKey < this then hl.exec_cmd("~/.scripts/audio-cycle.sh " .. kind) end
+    end, { timeout = 250, type = "oneshot" })
+  end
+end
+hl.bind("SUPER + Tab", sound_step("output"))
+hl.bind("SUPER + SHIFT + Tab", sound_step("input"))
+for _, key in ipairs({ "SUPER + Super_L", "SUPER + SHIFT + Super_L" }) do
+  hl.bind(key, function()
+    if not held then return end
+    held = false
+    hl.dispatch(hl.dsp.event("minishell-sound:done"))
+  end, { release = true, transparent = true, non_consuming = true })
+end
+```
+
+`audio-cycle.sh` can also be bound directly, and then switches with each press. It is PipeWire-only (requires `pw-dump`, `jq`, and `wpctl`), reads JSON to sort devices by node name, and silently does nothing with zero or one device or no server. The shell observes the confirmed switch and shows it on its own:
 
 ```lua
 -- your binds file; keys are examples
@@ -264,11 +292,12 @@ hl.bind("SUPER, F10", hl.dsp.exec_cmd("~/.scripts/audio-cycle.sh input"), {})
 
 ```qml
 OsdService.showLevel({ key: "volume", label: "Volume", iconName: "volume", value: 62 })
-OsdService.showMessage({ key: "audio-output", cycleGroup: "audio-output",
-    iconName: "speaker", text: "Built-in speakers" })
+OsdService.showMessage({ key: "layout", cycleGroup: "layout",
+    iconName: "keyboard", text: "English" })
+OsdService.showSound("output", "devices")
 ```
 
-The caller owns the actual device state. Valid requests return `true`; invalid values or unknown monitors return `false` without replacing the current OSD. Level values are clamped, omitted value text becomes a rounded number without a percent sign, and unsupported icons use the device glyph. The number occupies a fixed-width slot with tabular digits, so the progress bar does not shift. Audio requests include `audioSource`, `muted`, and `storedValue` (the underlying numeric level); muting empties the bar while the numeric level stays visible. The bar and OSD share the level-sensitive audio icon. The brightness sun scales smoothly with the level at a constant color and opacity without shifting the row. The latest request on each monitor wins. Level readouts show an icon, thin bar, and value on one line. Updates to the same level stay in place; ordinary changes crossfade without moving their content while the bottom-centered liquid frame morphs. Confirmed output and input changes show only the device name; their icons retain the device kind. When a visible message changes within the same nonempty `cycleGroup` and keeps its icon, only its text scrolls while the icon stays still within the resizing frame. Set **Motion → Message scroll** in Settings, or set `scrollDirection = "top-to-bottom"` under `[osd]` in `config.toml`, to change the default from bottom-to-top. A message can override the preference with `scrollDirection: "top-to-bottom"` or `"bottom-to-top"`. The direction is chosen when the message arrives, so changing the setting does not reverse an in-progress scroll. Different groups, including output to input, crossfade. Identical messages only restart auto-dismiss. The debug panel's Output and Input buttons cycle through local sample names to exercise both transitions. Default hold times are 1.8 seconds for levels and 3 seconds for messages; `holdMs` can override them within 0.5–10 seconds. `OsdService.hide(monitorName?)` closes it early. The OSD is click-through and never takes keyboard focus. Optional brightness events come from `BrightnessService`; PipeWire audio events come from `AudioService`.
+`showSound` takes `output` or `input` and `level` or `devices`, and reads the rest from `AudioService`. For the other two the caller owns the actual device state. Valid requests return `true`; invalid values or unknown monitors return `false` without replacing the current OSD. Level values are clamped, omitted value text becomes a rounded number without a percent sign, and unsupported icons use the device glyph. The number occupies a fixed-width slot with tabular digits, so the progress bar does not shift. Audio requests include `audioSource`, `muted`, and `storedValue` (the underlying numeric level); muting empties the bar while the numeric level stays visible. The bar and OSD share the level-sensitive audio icon. The brightness sun scales smoothly with the level at a constant color and opacity without shifting the row. The latest request on each monitor wins. Level readouts show an icon, thin bar, and value on one line. Updates to the same level stay in place; ordinary changes crossfade without moving their content while the bottom-centered liquid frame morphs. Confirmed output and input changes show only the device name; their icons retain the device kind. When a visible message changes within the same nonempty `cycleGroup` and keeps its icon, only its text scrolls while the icon stays still within the resizing frame. Set **Motion → Message scroll** in Settings, or set `scrollDirection = "top-to-bottom"` under `[osd]` in `config.toml`, to change the default from bottom-to-top. A message can override the preference with `scrollDirection: "top-to-bottom"` or `"bottom-to-top"`. The direction is chosen when the message arrives, so changing the setting does not reverse an in-progress scroll. Different groups, including output to input, crossfade. Identical messages only restart auto-dismiss. The debug panel's Output and Input buttons cycle through local sample names to exercise both transitions. Default hold times are 1.8 seconds for levels and 3 seconds for messages; `holdMs` can override them within 0.5–10 seconds. `OsdService.hide(monitorName?)` closes it early. The OSD is click-through and never takes keyboard focus. Optional brightness events come from `BrightnessService`; PipeWire audio events come from `AudioService`.
 
 Scripts can submit the same passive OSD requests through the production `osd` IPC target. No audio or brightness backend is needed. Quote script output as one argument:
 

@@ -147,6 +147,13 @@ TestCase {
         compare(AudioLogic.deviceIcon(bluetooth, true), "headphones");
         compare(AudioLogic.deviceIcon(hdmi, true), "display");
         compare(AudioLogic.deviceIcon(headset, true), "headphones");
+        const speaker = {
+            name: "bluez_output.00_11.1",
+            properties: {
+                "device.form-factor": "speaker"
+            }
+        };
+        compare(AudioLogic.deviceIcon(speaker, true), "speaker");
         compare(AudioLogic.deviceIcon(usb, false), "mic");
     }
 

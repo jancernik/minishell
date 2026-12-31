@@ -93,6 +93,8 @@ function deviceIcon(node, isSink) {
         return isSink ? "headphones" : "mic";
     if (!isSink)
         return "mic";
+    if (["speaker", "portable", "hifi", "car"].includes(form))
+        return "speaker";
     if (connection(node) === "HDMI")
         return "display";
     return connection(node) === "Bluetooth" ? "headphones" : "speaker";

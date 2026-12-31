@@ -37,8 +37,8 @@ TestCase {
     }
 
     Component {
-        id: audioIconComponent
-        Components.AudioLevelIcon {
+        id: stateIconComponent
+        Components.UiStateIcon {
             animateGlyph: true
         }
     }
@@ -184,57 +184,16 @@ TestCase {
         compare(narrowRail.x + narrowRail.width / 2, narrow._activePane.width / 2);
     }
 
-    function test_audioIconAndLevelUpdateWithoutPaneFade() {
-        const osd = createTemporaryObject(osdComponent, scene, {
-            duration: 180
-        });
-        const audio = (volume, muted) => ({
-                    key: "audio-volume",
-                    label: "Volume",
-                    iconName: muted || volume === 0 ? "mute" : "volume",
-                    value: muted ? 0 : volume,
-                    valueText: String(volume),
-                    audioSource: false,
-                    storedValue: volume,
-                    muted
-                });
-        verify(osd.showLevel(audio(5, false)));
-        tryCompare(osd, "phase", Liquid.LiquidContainer.Phase.Open, 600);
-        const pane = osd._activePane;
-        const rail = findChild(pane, "osd-level-progress");
-        const text = findChild(pane, "osd-level-value");
-        const icon = findChild(pane, "osd-level-audio-icon");
-        compare(icon.iconName, "volume-low");
-        compare(icon.x, 20);
-        compare(rail.x + rail.width / 2, pane.paneWidth / 2);
-        const width = rail.width;
-        for (const state of [[5, true, "mute", 0], [5, false, "volume-low", 5], [0, false, "mute", 0], [100, false, "volume", 100]]) {
-            verify(osd.showLevel(audio(state[0], state[1])));
-            verify(osd._activePane === pane);
-            compare(osd.contentSwitching, false);
-            compare(pane.opacity, 1);
-            compare(icon.iconName, state[2]);
-            compare(pane.request.value, state[3]);
-            compare(text.text, String(state[0]));
-            compare(rail.width, width);
-        }
-        compare(pane.Accessible.description, "100");
-        verify(osd.showLevel(audio(55, true)));
-        compare(pane.Accessible.description, "55, muted");
-    }
-
-    function test_audioIconCrossfadesBetweenLevels() {
-        const icon = createTemporaryObject(audioIconComponent, scene, {
-            percent: 5
+    function test_stateIconCrossfadesWhenItsNameChanges() {
+        const icon = createTemporaryObject(stateIconComponent, scene, {
+            name: "volume-low"
         });
         verify(icon !== null);
-        compare(icon.iconName, "volume-low");
-        icon.percent = 55;
-        compare(icon.iconName, "volume-medium");
+        verify(!icon.iconAnimating);
+        icon.name = "volume-medium";
         verify(icon.iconAnimating);
         tryCompare(icon, "iconAnimating", false, 500);
-        icon.muted = true;
-        compare(icon.iconName, "mute");
+        icon.name = "mute";
         verify(icon.iconAnimating);
         tryCompare(icon, "iconAnimating", false, 500);
     }
@@ -288,13 +247,13 @@ TestCase {
         const osd = createTemporaryObject(osdComponent, scene);
         verify(osd.showLevel(level("volume", 20)));
         tryCompare(osd, "phase", Liquid.LiquidContainer.Phase.Open);
-        verify(osd.showMessage(message("output", "Output: Built-in speakers")));
-        compare(osd._activePane.request.text, "Output: Built-in speakers");
+        verify(osd.showMessage(message("output", "Built-in speakers")));
+        compare(osd._activePane.request.text, "Built-in speakers");
         centered(osd, scene.width);
         verify(osd.contentRect.width < 520);
         const shortText = findChild(osd._activePane, "osd-message-text");
         verify(!shortText.truncated, `Short message truncated: pane=${osd.contentRect.width}, implicit=${shortText.implicitWidth}, width=${shortText.width}`);
-        const longText = "Output: " + "Very long wireless speaker device name ".repeat(8);
+        const longText = "" + "Very long wireless speaker device name ".repeat(8);
         verify(osd.showMessage(message("output", longText)));
         compare(osd.contentRect.width, 520);
         centered(osd, scene.width);
@@ -397,7 +356,7 @@ TestCase {
         compare(osd._pages.filter(pane => pane.visible).length, 2);
         compare(LiquidSlots.select([osd], 8, 8).painted.length, 1);
         tryCompare(osd, "phase", Liquid.LiquidContainer.Phase.Open, 600);
-        verify(osd.showMessage(message("output", "Output: Studio speakers")));
+        verify(osd.showMessage(message("output", "Studio speakers")));
         compare(osd.phase, Liquid.LiquidContainer.Phase.Switching);
         verify(osd.contentRect.width !== 264);
         centered(osd, scene.width);
@@ -417,7 +376,7 @@ TestCase {
         const icon = findChild(pane, "osd-message-icon");
         const text = findChild(pane, "osd-message-switcher");
         compare(icon.name, "speaker");
-        compare(pane.Accessible.name, "Output: Speakers");
+        compare(pane.Accessible.name, "Speakers");
         verify(osd.showMessage(message(output, "Headset", undefined, output)));
         verify(osd._activePane === pane);
         compare(osd.contentSwitching, false);
@@ -433,7 +392,7 @@ TestCase {
         verify(text._outgoingSlot.y > 0 && text._activeSlot.y > -text.height && text._activeSlot.y < 0);
         compare(icon.y, 18);
         tryCompare(text, "scrolling", false, 600);
-        compare(pane.Accessible.name, "Output: Headset");
+        compare(pane.Accessible.name, "Headset");
         centered(osd, scene.width);
         verify(osd.showMessage(message(output, "Headset", undefined, output)));
         verify(osd._activePane === pane);
@@ -443,7 +402,7 @@ TestCase {
         const incoming = osd._activePane;
         verify(incoming !== pane);
         compare(findChild(incoming, "osd-message-icon").name, "mic");
-        compare(incoming.Accessible.name, "Input: USB microphone");
+        compare(incoming.Accessible.name, "USB microphone");
         wait(32);
         verify(incoming.opacity > 0 && pane.opacity < 1);
         tryCompare(osd, "contentSwitching", false, 600);
@@ -523,14 +482,14 @@ TestCase {
     function test_invalidScrollDirectionLeavesActiveMessage() {
         const osd = createTemporaryObject(osdComponent, scene);
         const group = "audio-output";
-        verify(osd.showMessage(message(group, "Output: Speakers", undefined, group)));
+        verify(osd.showMessage(message(group, "Speakers", undefined, group)));
         tryCompare(osd, "phase", Liquid.LiquidContainer.Phase.Open);
         const active = osd._activePane;
-        verify(!osd.showMessage(message(group, "Output: Headset", undefined, group, "sideways")));
-        verify(!osd.showMessage(message(group, "Output: Headset", undefined, group, null)));
+        verify(!osd.showMessage(message(group, "Headset", undefined, group, "sideways")));
+        verify(!osd.showMessage(message(group, "Headset", undefined, group, null)));
         verify(osd._activePane === active);
-        compare(active.request.text, "Output: Speakers");
-        compare(active.Accessible.name, "Output: Speakers");
+        compare(active.request.text, "Speakers");
+        compare(active.Accessible.name, "Speakers");
     }
 
     function test_textScrollDuringCrossKindFadeKeepsIcon() {
@@ -585,14 +544,14 @@ TestCase {
         const osd = createTemporaryObject(osdComponent, scene, {
             duration: 180
         });
-        osd.showMessage(message("output", "Output: First", undefined, "audio-output"));
-        verify(osd.showMessage(message("output", "Output: Second", undefined, "audio-output")));
+        osd.showMessage(message("output", "First", undefined, "audio-output"));
+        verify(osd.showMessage(message("output", "Second", undefined, "audio-output")));
         tryCompare(osd, "phase", Liquid.LiquidContainer.Phase.Open, 600);
         tryCompare(osd, "contentSwitching", false, 600);
-        verify(osd.showMessage(message("output", "Output: Third")));
+        verify(osd.showMessage(message("output", "Third")));
         tryCompare(osd, "contentSwitching", false, 600);
         osd.hide();
-        verify(osd.showMessage(message("output", "Output: Fourth", undefined, "audio-output")));
+        verify(osd.showMessage(message("output", "Fourth", undefined, "audio-output")));
         tryCompare(osd, "phase", Liquid.LiquidContainer.Phase.Open, 600);
     }
 
@@ -620,7 +579,7 @@ TestCase {
         verify(text.clip && text.scrolling);
         verify(osd.showMessage(message(group, "Bluetooth", undefined, group)));
         compare(text._activeSlot.copy, "Bluetooth");
-        compare(pane.Accessible.name, "Output: Bluetooth");
+        compare(pane.Accessible.name, "Bluetooth");
         tryCompare(text, "scrolling", false, 600);
         compare(text._slots.filter(slot => slot.visible).length, 1);
         compare(osd._pages.filter(item => item.visible).length, 1);
@@ -689,20 +648,20 @@ TestCase {
         const osd = createTemporaryObject(osdComponent, scene, {
             duration: 180
         });
-        osd.showMessage(message("output", "Output: First"));
+        osd.showMessage(message("output", "First"));
         tryCompare(osd, "phase", Liquid.LiquidContainer.Phase.Open, 600);
         const first = osd._activePane;
-        osd.showMessage(message("output", "Output: Second"));
+        osd.showMessage(message("output", "Second"));
         wait(25);
         const second = osd._activePane;
         verify(osd.contentSwitching);
-        osd.showMessage(message("output", "Output: Third"));
-        compare(first.request.text, "Output: First");
-        compare(second.request.text, "Output: Second");
-        compare(osd._activePane.request.text, "Output: Third");
+        osd.showMessage(message("output", "Third"));
+        compare(first.request.text, "First");
+        compare(second.request.text, "Second");
+        compare(osd._activePane.request.text, "Third");
         verify(osd._activePane !== first && osd._activePane !== second);
         const latest = osd._activePane;
-        osd.showMessage(message("output", "Output: Third"));
+        osd.showMessage(message("output", "Third"));
         verify(osd._activePane === latest);
         tryCompare(osd, "contentSwitching", false, 600);
         compare(osd._pages.filter(pane => pane.visible).length, 1);
@@ -714,13 +673,13 @@ TestCase {
         });
         osd.showLevel(level("volume", 48));
         tryCompare(osd, "phase", Liquid.LiquidContainer.Phase.Open, 600);
-        osd.showMessage(message("output", "Output: Studio speakers"));
+        osd.showMessage(message("output", "Studio speakers"));
         wait(25);
         const outgoing = osd._activePane;
         osd.showLevel(level("brightness", 81));
-        compare(outgoing.request.text, "Output: Studio speakers");
-        osd.showMessage(message("input", "Input: USB microphone"));
-        compare(osd._activePane.request.text, "Input: USB microphone");
+        compare(outgoing.request.text, "Studio speakers");
+        osd.showMessage(message("input", "USB microphone"));
+        compare(osd._activePane.request.text, "USB microphone");
         centered(osd, scene.width);
         compare(LiquidSlots.select([osd], 8, 8).painted.length, 1);
         compare(LiquidSlots.select([osd], 8, 8).input.length, 0);
@@ -744,7 +703,7 @@ TestCase {
             tryCompare(osd, "phase", Liquid.LiquidContainer.Phase.Open);
             compare(osd._activePane.request.iconName, "device");
             compare(findChild(osd, "osd-dismiss-timer").interval, 1800);
-            verify(osd.showMessage(message("output", "Output: Desk speakers")));
+            verify(osd.showMessage(message("output", "Desk speakers")));
             compare(findChild(osd, "osd-dismiss-timer").interval, 3000);
             compare(osd.contentSwitching, false);
             compare(osd.phase, Liquid.LiquidContainer.Phase.Open);
@@ -850,12 +809,12 @@ TestCase {
         tryCompare(osd, "phase", Liquid.LiquidContainer.Phase.Open, 600);
         osd.hide();
         wait(25);
-        verify(osd.showMessage(message("output", "Output: Headset", 500)));
+        verify(osd.showMessage(message("output", "Headset", 500)));
         verify(osd.open);
         tryCompare(osd, "phase", Liquid.LiquidContainer.Phase.Open, 600);
         wait(300);
         const pane = osd._activePane;
-        verify(osd.showMessage(message("output", "Output: Headset", 500)));
+        verify(osd.showMessage(message("output", "Headset", 500)));
         verify(osd._activePane === pane);
         wait(260);
         verify(osd.open);

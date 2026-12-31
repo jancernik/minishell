@@ -149,7 +149,7 @@ Use the slide only when the views have an order the user can see. Without one, c
 | views behind a segmented control | `UiViewStack` and `UiStackPage` |
 | a list that changes | `UiSectionList` and `UiListSection` |
 | a row, a row that opens | `UiStatusRow`, `UiDisclosureRow` |
-| a level such as volume | `UiLevelRow` |
+| a level such as volume | `UiLevelRow`, or `UiLevelBar` where the level is the main thing |
 | a button | `UiButton` with a variant, or `UiIconButton` |
 | a second click before an action | `UiConfirm` |
 | a bar indicator | `BarIcon` and a mapping in `IndicatorLogic.js` |

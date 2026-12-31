@@ -18,46 +18,31 @@ UiDrawerPage {
     component DeviceSection: Column {
         id: section
 
-        property bool output: true
-        readonly property string kind: output ? "output" : "input"
-        readonly property var node: output ? AudioService.sinkNode : AudioService.sourceNode
-        readonly property bool ready: AudioService.available && (node?.ready ?? false) && node.audio !== null
-        // While a newly chosen device binds, the last level stays, so the icon
-        // and slider move straight to the new device's level.
-        property real volume: 0
-        property bool muted: false
-        readonly property var devices: output ? AudioService.outputs : AudioService.inputs
+        property alias kind: direction.kind
 
         spacing: UiMetrics.rowGap
 
-        Binding on volume {
-            when: section.ready
-            value: section.node?.audio?.volume ?? 0
-            restoreMode: Binding.RestoreNone
-        }
-        Binding on muted {
-            when: section.ready
-            value: section.node?.audio?.muted ?? false
-            restoreMode: Binding.RestoreNone
+        AudioDirection {
+            id: direction
         }
 
         UiSectionTitle {
             width: parent.width
-            title: section.output ? "Output" : "Input"
+            title: direction.output ? "Output" : "Input"
         }
         UiLevelRow {
             width: parent.width
             enabled: AudioService.available
-            value: AudioLogic.percent(section.volume)
-            muted: section.muted
-            iconName: AudioLogic.iconName(!section.output, section.muted, AudioLogic.percent(section.volume))
-            iconLabel: (section.muted ? "Unmute " : "Mute ") + section.kind
-            accessibleName: section.output ? "Output volume" : "Input volume"
+            value: direction.percent
+            muted: direction.muted
+            iconName: direction.iconName
+            iconLabel: (direction.muted ? "Unmute " : "Mute ") + section.kind
+            accessibleName: direction.output ? "Output volume" : "Input volume"
             onMoved: value => AudioService.setVolume(section.kind, value / 100)
             onIconClicked: AudioService.toggleMute(section.kind)
         }
         Repeater {
-            model: section.devices
+            model: direction.devices
 
             delegate: UiSelectRow {
                 id: device
@@ -66,15 +51,15 @@ UiDrawerPage {
 
                 width: section.width
                 compact: true
-                text: AudioLogic.label(modelData, section.devices, AudioService.outputs.concat(AudioService.inputs))
-                iconName: AudioLogic.deviceIcon(modelData, section.output)
+                text: direction.label(modelData)
+                iconName: AudioLogic.deviceIcon(modelData, direction.output)
                 onClicked: AudioService.choose(section.kind, modelData.name)
 
                 // A click checks the row itself; the default device decides.
                 Binding {
                     target: device
                     property: "checked"
-                    value: device.modelData === section.node
+                    value: device.modelData === direction.node
                 }
             }
         }
@@ -106,11 +91,11 @@ UiDrawerPage {
 
             DeviceSection {
                 width: parent.width
-                output: true
+                kind: "output"
             }
             DeviceSection {
                 width: parent.width
-                output: false
+                kind: "input"
             }
         }
 

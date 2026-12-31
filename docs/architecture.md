@@ -33,7 +33,7 @@ Every picture of a window takes graphics memory, which no memory limit of the sy
 
 The corner strips use the `overlay` layer, reserve no space, and have empty input regions. Hyprland therefore keeps them above ordinary fullscreen windows while pointer input passes through them. They can appear later than the bar, so the chrome surface paints the two top corners as well.
 
-Each surface sets a stable namespace for window rules: `minishell-chrome` for the chrome surface, `minishell-osd` for the passive overlay, `minishell-notifications` for critical notifications over a fullscreen window, `minishell-modal` for the modal overlay, `minishell-bar-strut` for the strut, and `minishell-screen-corner` for the corner strips. The shell blurs the modal backdrop itself, so a Hyprland layer blur rule on `minishell-modal` is not needed; its blur cannot fade out. The modal overlays are unmapped when idle, unless `backdropBlur` is on with the Vulkan backend.
+Each surface sets a stable namespace for window rules: `minishell-chrome` for the chrome surface, `minishell-osd` for the readouts, `minishell-notifications` for critical notifications over a fullscreen window, `minishell-modal` for the modal overlay, `minishell-bar-strut` for the strut, and `minishell-screen-corner` for the corner strips. The shell blurs the modal backdrop itself, so a Hyprland layer blur rule on `minishell-modal` is not needed; its blur cannot fade out. The modal overlays are unmapped when idle, unless `backdropBlur` is on with the Vulkan backend.
 
 ## Rendering
 
@@ -54,6 +54,12 @@ The shell therefore defaults to OpenGL with the threaded loop. With the idle mod
 Two workarounds apply only to Vulkan on NVIDIA. Releasing a screen capture imported as a dmabuf can stall a Vulkan shell for over ten seconds, so set `QS_DISABLE_DMABUF=1` with Vulkan; OpenGL keeps dmabufs and their copy-free captures. Unmapping windows that drew the backdrop blur stalls Qt's Vulkan renderer for seconds, so with Vulkan the blurring modal hosts stay mapped while idle; OpenGL unmaps them.
 
 Qt Quick redraws a whole window whenever anything in it changes, and the chrome window covers the screen, so each frame of a drawer animation repaints the monitor's liquid field and Hyprland recomposites it. Between animations nothing redraws: the idle shell uses no GPU time.
+
+## Sound readout
+
+`OsdDrawer` holds one `SoundReadout` pane per direction of sound beside its snapshot panes. It is live: `AudioDirection` gives it the devices and the level. It is also the only readout with an input region, so the others let every click through. A request shows the level or the devices, and pointing adds the other part above. The panel's content moves with its top edge during a resize, so the readout places its parts from the bottom with `LiquidContainer.contentShift`, and they stay still on screen.
+
+`SoundPicker` keeps the device stepped to while a key is held. `AudioService` hears of it when the key is let go, and until the change is confirmed the mark stays on the device asked for.
 
 ## Monitors
 

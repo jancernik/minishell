@@ -2,6 +2,7 @@ pragma Singleton
 
 import Quickshell
 import qs.services
+import "AudioLogic.js" as AudioLogic
 import "OsdRequests.js" as OsdRequests
 
 // Routes feature and script requests to independent per-monitor OSDs. A view
@@ -17,9 +18,13 @@ Singleton {
         root.withheldKeys = OsdRequests.withholding(root.withheldKeys, owner, keys);
         for (const surface of LiquidRegistry.surfaces) {
             const osd = root.osdFor(LiquidRegistry.monitorName(surface));
-            if (osd && OsdRequests.withheld(root.withheldKeys, osd.currentKey))
+            if (osd && root.isWithheld(osd.currentKey))
                 osd.withdraw();
         }
+    }
+
+    function isWithheld(key: string): bool {
+        return OsdRequests.withheld(root.withheldKeys, key);
     }
 
     function osdFor(monitorName = ""): var {
@@ -27,17 +32,27 @@ Singleton {
     }
 
     function showLevel(payload: var, monitorName = ""): bool {
-        if (OsdRequests.withheld(root.withheldKeys, payload?.key))
+        if (root.isWithheld(payload?.key ?? ""))
             return true;
         const osd = root.osdFor(monitorName);
         return osd !== null && osd.showLevel(payload);
     }
 
     function showMessage(payload: var, monitorName = ""): bool {
-        if (OsdRequests.withheld(root.withheldKeys, payload?.key))
+        if (root.isWithheld(payload?.key ?? ""))
             return true;
         const osd = root.osdFor(monitorName);
         return osd !== null && osd.showMessage(payload);
+    }
+
+    // Shows one direction of sound, "output" or "input", by its "level" or its
+    // "devices". The readout reads both from AudioService.
+    function showSound(kind: string, part: string, monitorName = ""): bool {
+        const levelKey = kind === "output" ? "volume" : "microphone";
+        if (root.isWithheld(AudioLogic.osdKey(part === "level" ? levelKey : kind)))
+            return true;
+        const osd = root.osdFor(monitorName);
+        return osd !== null && osd.showSound(kind, part);
     }
 
     function showExternal(value: var): bool {

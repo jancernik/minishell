@@ -25,7 +25,11 @@ QtObject {
     property var keyOwners: []
     property var woken: []
 
+    property var answeredSoundKeys: []
+
     signal workspaceKeyPressed(int number)
+    signal soundKeyPressed(string kind, int press)
+    signal soundKeyReleased
     signal windowsSuspended
 
     function monitorCovered(_monitorName: string): bool {
@@ -37,6 +41,9 @@ QtObject {
     }
     function takeWorkspaceKeys(owner: var, taken: bool): void {
         root.keyOwners = root.keyOwners.filter(other => other !== owner).concat(taken ? [owner] : []);
+    }
+    function answerSoundKey(press: int): void {
+        root.answeredSoundKeys = root.answeredSoundKeys.concat(press);
     }
     function wakeWindows(addresses: var): void {
         root.woken = root.woken.concat([addresses]);

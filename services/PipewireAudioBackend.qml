@@ -104,15 +104,8 @@ Item {
             if (node.ready && !root.sourceLevelReady && !sourceBaseline.running)
                 sourceBaseline.start();
         }
-        if (previous && previous !== node.name) {
-            const devices = output ? root.sinks : root.sources;
-            OsdService.showMessage({
-                key: AudioLogic.osdKey(output ? "output" : "input"),
-                cycleGroup: output ? "audio-output" : "audio-input",
-                text: AudioLogic.label(node, devices, root.sinks.concat(root.sources)),
-                iconName: output ? "speaker" : "mic"
-            });
-        }
+        if (previous && previous !== node.name)
+            OsdService.showSound(kind, "devices");
     }
 
     function captureLevel(kind: string): void {
@@ -155,24 +148,7 @@ Item {
             root.sourceVolume = volume;
             root.sourceMuted = muted;
         }
-        root.showLevel(kind);
-    }
-
-    function showLevel(kind: string): void {
-        const output = kind === "output";
-        const audio = (output ? root.sink : root.source).audio;
-        const muted = audio.muted;
-        const percent = AudioLogic.percent(audio.volume);
-        OsdService.showLevel({
-            key: AudioLogic.osdKey(output ? "volume" : "microphone"),
-            label: output ? "Volume" : "Microphone",
-            iconName: AudioLogic.iconName(!output, muted, percent),
-            value: muted ? 0 : percent,
-            valueText: String(percent),
-            audioSource: !output,
-            muted,
-            storedValue: percent
-        });
+        OsdService.showSound(kind, "level");
     }
 
     // Shows a level that is at its limit. A key press that cannot change it
@@ -186,7 +162,7 @@ Item {
         const percent = AudioLogic.percent(volume);
         if (percent > 0 && percent < 100)
             return false;
-        root.showLevel(kind);
+        OsdService.showSound(kind, "level");
         return true;
     }
 

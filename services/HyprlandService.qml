@@ -38,6 +38,10 @@ Singleton {
     // The key of the workspace on screen was pressed, or any workspace key while
     // they are taken. `number` is the key's.
     signal workspaceKeyPressed(int number)
+    // A key that steps to the next output or input was pressed. `press` counts them.
+    signal soundKeyPressed(string kind, int press)
+    // The modifier of that key was let go.
+    signal soundKeyReleased
     // Hyprland may have told hidden windows again to stop drawing. `windows` is
     // up to date.
     signal windowsSuspended
@@ -346,6 +350,12 @@ Singleton {
         workspaceKeysWriter.request();
     }
 
+    // Tells the binding of a sound key that the press was handled. An unanswered
+    // press switches the device without the shell.
+    function answerSoundKey(press: int): void {
+        Quickshell.execDetached(["hyprctl", "eval", `MinishellSoundKey = ${press}`]);
+    }
+
     function refreshStyle(): void {
         styleProbe.request();
     }
@@ -442,6 +452,11 @@ Singleton {
                 const number = HyprlandLogic.workspaceKey(event.data);
                 if (number > 0)
                     root.workspaceKeyPressed(number);
+                const sound = HyprlandLogic.soundKey(event.data);
+                if (sound?.kind === "done")
+                    root.soundKeyReleased();
+                else if (sound)
+                    root.soundKeyPressed(sound.kind, sound.press);
                 return;
             }
 

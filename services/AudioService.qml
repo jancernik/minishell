@@ -15,6 +15,9 @@ Singleton {
     readonly property bool available: backend?.available ?? false
     readonly property var outputs: backend?.sinks ?? []
     readonly property var inputs: backend?.sources ?? []
+    // Devices asked for whose change is not confirmed yet, or null.
+    readonly property var pendingOutput: backend?.pendingSink ?? null
+    readonly property var pendingInput: backend?.pendingSource ?? null
     // Playback groups, one per application, as { label, nodes }.
     readonly property var streams: backend?.streams ?? []
     property bool initialized: false

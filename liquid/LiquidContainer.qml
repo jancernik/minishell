@@ -95,6 +95,8 @@ LiquidShape {
     }
     // The visible frame, on the same terms as `targetRect`.
     readonly property rect currentRect: root._frame
+    // How far the content still is from its final place while the frame resizes.
+    readonly property point contentShift: root._contentShift
     readonly property real resolvedContentWidth: root._resolvedContentWidth
     readonly property real resolvedContentHeight: root._resolvedContentHeight
     readonly property size measuredContentSize: {

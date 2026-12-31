@@ -4,7 +4,8 @@ import Quickshell.Wayland
 import qs.liquid
 import qs.ui.liquid
 
-// Passive overlay, mapped from the first request through the closing animation.
+// The readouts of one monitor, mapped from the first request through the closing
+// animation. Only the sound readout takes input.
 LiquidSurface {
     id: root
 
@@ -14,7 +15,7 @@ LiquidSurface {
     surfaceLayer: WlrLayer.Overlay
     keyboardFocusMode: WlrKeyboardFocus.None
     maxShapes: 1
-    maxInputRegions: 0
+    maxInputRegions: 1
     visible: root._windowActive
 
     OsdDrawer {
