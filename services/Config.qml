@@ -32,6 +32,8 @@ Singleton {
     property int applicationGeneration: 0
     property var overrides: ({})
     property var settings: []
+    // The tables whose entries the user names, such as web.panels.
+    property var collections: []
     property var categories: []
     // Settings window pages from the schema's x-ui.pages, each with its sections.
     property var pages: []
@@ -111,6 +113,14 @@ Singleton {
         return typeof result === "string" ? result : fallback;
     }
 
+    // The entries of the collection at `path`, each with its name and all its fields.
+    function entries(path: string): var {
+        void root.revision;
+        void root.schemaRevision;
+        const collection = root.collections.find(candidate => candidate.path === path);
+        return collection ? ConfigLogic.collectionEntries(root.overrides, collection) : [];
+    }
+
     function hasOverride(path: string): bool {
         void root.revision;
         const setting = root.settingMap[path];
@@ -124,6 +134,7 @@ Singleton {
         root.categories = candidate.categories;
         root.pages = candidate.pages;
         root.settings = candidate.settings;
+        root.collections = candidate.collections;
         root.settingMap = candidate.map;
         root.pendingSchema = null;
         root.schemaReady = true;
@@ -225,7 +236,7 @@ Singleton {
             if (!ConfigLogic.isTable(parsed))
                 throw new Error("Configuration must be a TOML table.");
 
-            const active = ConfigLogic.checkedDocument(parsed, root.schemaVersion, root.settings);
+            const active = ConfigLogic.checkedDocument(parsed, root.schemaVersion, root.settings, root.collections);
             const candidate = root.pendingSchema;
             const pending = candidate ? root.checkedFor(parsed, candidate) : null;
             const activatePending = candidate && pending.error === "";
@@ -262,7 +273,7 @@ Singleton {
     // Applies what fits of a document with bad values.
     function applyValidValues(document: var): void {
         root.beginValueApplication();
-        root.overrides = ConfigLogic.validOverrides(document.overrides, root.settings);
+        root.overrides = ConfigLogic.validOverrides(document.overrides, root.settings, root.collections);
         root.configVersion = document.document.version;
         saveTimer.stop();
         root.dirty = false;
@@ -277,11 +288,18 @@ Singleton {
     }
 
     function checkedFor(document: var, schema: var): var {
-        return ConfigLogic.checkedDocument(document, schema.version, schema.settings);
+        return ConfigLogic.checkedDocument(document, schema.version, schema.settings, schema.collections);
     }
 
     function serializedDocument(): string {
-        return ConfigLogic.serializedDocument(root.overrides, root.settings, root.categories, root.schemaVersion);
+        const {
+            overrides,
+            settings,
+            categories,
+            schemaVersion,
+            collections
+        } = root;
+        return ConfigLogic.serializedDocument(overrides, settings, categories, schemaVersion, collections);
     }
 
     function initializeUserFile(): void {

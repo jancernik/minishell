@@ -241,6 +241,137 @@ TestCase {
         verify(error.includes("a.b") && error.includes("Invalid object for d."), error);
     }
 
+    function panelValues(panels: var): var {
+        return {
+            web: {
+                panels: panels
+            }
+        };
+    }
+
+    function test_namedEntriesTakeTheirDefaults() {
+        const schema = ConfigLogic.parseSchema(readSchema(), false);
+        const panels = schema.collections.find(collection => collection.path === "web.panels");
+        const values = panelValues({
+            chat: {
+                url: "https://chat.example"
+            },
+            side: {
+                url: "http://10.0.0.2:8123/board",
+                edge: "left",
+                width: 20,
+                height: 100,
+                preload: false,
+                profile: "chat"
+            }
+        });
+        compare(ConfigLogic.validateOverridesFor(values, schema.settings, schema.collections), "");
+        const entries = ConfigLogic.collectionEntries(values, panels);
+        compare(entries.map(entry => entry.name), ["chat", "side"]);
+        compare(entries[0].edge, "top");
+        compare(entries[0].preload, true);
+        compare(entries[1].width, 20);
+        compare(ConfigLogic.collectionEntries({}, panels), []);
+    }
+
+    function test_badEntriesAreNamedAndTheRestKept() {
+        const schema = ConfigLogic.parseSchema(readSchema(), false);
+        const panels = schema.collections[0];
+        const values = panelValues({
+            good: {
+                url: "https://good.example",
+                edge: "middle"
+            },
+            "my app": {
+                url: "https://app.example"
+            },
+            "dotted.name": {
+                url: "https://dotted.example"
+            },
+            empty: {},
+            address: {
+                url: "example.com"
+            },
+            word: "text"
+        });
+        const problems = ConfigLogic.overrideProblems(values, schema.settings, schema.collections);
+        compare(problems.map(problem => problem.path).sort(), ["web.panels.address.url", "web.panels.dotted.name", "web.panels.empty", "web.panels.good.edge", "web.panels.my app", "web.panels.word"]);
+        const message = ConfigLogic.validateOverridesFor(values, schema.settings, schema.collections);
+        verify(message.includes("web.panels.empty needs url."), message);
+        verify(message.includes("It takes one of top, bottom, left, right."), message);
+        const valid = ConfigLogic.validOverrides(values, schema.settings, schema.collections);
+        const entries = ConfigLogic.collectionEntries(valid, panels);
+        compare(entries.map(entry => entry.name), ["good"]);
+        compare(entries[0].edge, "top");
+        const listed = ConfigLogic.validateOverridesFor(panelValues([]), schema.settings, schema.collections);
+        compare(listed, "Invalid object for web.panels.");
+    }
+
+    function test_writtenFileKeepsNamedEntries() {
+        const schema = ConfigLogic.parseSchema(readSchema(), false);
+        const write = values => {
+            const {
+                settings,
+                categories,
+                version,
+                collections
+            } = schema;
+            return ConfigLogic.serializedDocument(values, settings, categories, version, collections);
+        };
+        const values = panelValues({
+            chat: {
+                url: "https://chat.example",
+                custom: "kept"
+            },
+            home: {
+                url: "https://home.example",
+                width: 80
+            }
+        });
+        const text = write(values);
+        const parsed = Toml.parse(text);
+        compare(parsed.web.panels.chat.custom, "kept");
+        compare(parsed.web.panels.chat.width, 60);
+        compare(parsed.web.panels.home.width, 80);
+        compare(text.split("# Percent of the screen's width.").length, 2);
+        compare(ConfigLogic.checkedDocument(parsed, schema.version, schema.settings, schema.collections).error, "");
+        compare(write(parsed), text);
+        const none = write({});
+        verify(!none.includes("\n[web.panels"));
+    }
+
+    function test_entrySettingsNeedAKnownRequiredField() {
+        const schema = JSON.parse(schemaWith({
+            type: "integer",
+            default: 1,
+            minimum: 0,
+            maximum: 2
+        }));
+        const entry = {
+            type: "object",
+            required: ["url"],
+            properties: {
+                url: {
+                    type: "string",
+                    format: "uri"
+                }
+            }
+        };
+        schema.properties.cat.properties.named = {
+            type: "object",
+            additionalProperties: entry
+        };
+        compare(ConfigLogic.parseSchema(JSON.stringify(schema), false).collections[0].fields[0].key, "url");
+        entry.required = ["address"];
+        let failed = false;
+        try {
+            ConfigLogic.parseSchema(JSON.stringify(schema), false);
+        } catch (error) {
+            failed = true;
+        }
+        verify(failed);
+    }
+
     function test_schemasOfAnotherVersionAreIncompatible() {
         const candidate = {
             version: 2,

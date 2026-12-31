@@ -1262,6 +1262,109 @@
         }
       }
     },
+    "web": {
+      "type": "object",
+      "title": "Web panels",
+      "description": "Websites in panels that grow from a screen edge. Add one with a table such as [web.panels.chat] that sets its url, and open it with the shortcut quickshell:web-chat or `qs ipc call web toggle chat`. Panels need a browser based on Chromium.",
+      "x-ui": {
+        "order": 50,
+        "hidden": true
+      },
+      "properties": {
+        "browser": {
+          "type": "string",
+          "default": "chromium",
+          "minLength": 1,
+          "title": "Browser",
+          "description": "The command of the browser that shows the pages. It has to be based on Chromium.",
+          "x-ui": {
+            "order": 10
+          }
+        },
+        "memoryLimit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64,
+          "default": 4,
+          "title": "Memory limit",
+          "description": "The memory in GiB that one browser can use before its pages are ended. Needs systemd.",
+          "x-ui": {
+            "order": 20,
+            "unit": "GiB"
+          }
+        },
+        "panels": {
+          "type": "object",
+          "title": "Panels",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["url"],
+            "properties": {
+              "url": {
+                "type": "string",
+                "format": "uri",
+                "title": "Address",
+                "description": "The page the panel shows."
+              },
+              "edge": {
+                "type": "string",
+                "enum": ["top", "bottom", "left", "right"],
+                "default": "top",
+                "title": "Edge",
+                "description": "The screen edge the panel grows from. It is centered along that edge.",
+                "x-ui": {
+                  "order": 10,
+                  "optionLabels": ["Top", "Bottom", "Left", "Right"]
+                }
+              },
+              "width": {
+                "type": "integer",
+                "minimum": 10,
+                "maximum": 100,
+                "default": 60,
+                "title": "Width",
+                "description": "Percent of the screen's width. 100 fills it.",
+                "x-ui": {
+                  "order": 20,
+                  "unit": "%"
+                }
+              },
+              "height": {
+                "type": "integer",
+                "minimum": 10,
+                "maximum": 100,
+                "default": 75,
+                "title": "Height",
+                "description": "Percent of the screen's height below the bar. 100 fills it.",
+                "x-ui": {
+                  "order": 30,
+                  "unit": "%"
+                }
+              },
+              "preload": {
+                "type": "boolean",
+                "default": true,
+                "title": "Load at start",
+                "description": "Load the page when the shell starts, so it opens at once and can notify. Otherwise it loads when it is first opened.",
+                "x-ui": {
+                  "order": 40
+                }
+              },
+              "profile": {
+                "type": "string",
+                "format": "name",
+                "default": "",
+                "title": "Profile",
+                "description": "Panels with the same profile share their logins and one browser. Empty gives the panel a profile of its own.",
+                "x-ui": {
+                  "order": 50
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "debug": {
       "type": "object",
       "title": "Debug",

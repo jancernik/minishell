@@ -70,7 +70,10 @@ function assign(object, path, value) {
 
 // Deletes a dotted `path` of `object` and the tables it leaves empty.
 function remove(object, path) {
-    const parts = path.split(".");
+    removeParts(object, path.split("."));
+}
+
+function removeParts(object, parts) {
     const stack = [];
     let cursor = object;
 
@@ -137,6 +140,10 @@ function validateValue(setting, value) {
         return false;
     if (setting.format === "color" && !/^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(value))
         return false;
+    if (setting.format === "uri" && !/^https?:\/\/[^\s\/]\S*$/.test(value))
+        return false;
+    if (setting.format === "name" && value !== "" && !safeKey.test(value))
+        return false;
 
     return true;
 }
@@ -149,22 +156,95 @@ function expectation(setting) {
         return `${setting.type === "integer" ? "a whole number" : "a number"} from ${setting.minimum} to ${setting.maximum}`;
     if (setting.format === "color")
         return "a color such as #a0b1c2";
+    if (setting.format === "uri")
+        return "a web address such as https://example.com";
+    if (setting.format === "name")
+        return "a name of letters, digits, - and _ that starts with a letter";
     return setting.type === "boolean" ? "true or false" : "text that fits the setting";
 }
 
-// Every problem with `values` against `settings`, as { path, message }. `path`
-// is the value or the table that does not fit.
-function overrideProblems(values, settings) {
+// The entries of `collection` in `values` whose name and shape are usable, by name.
+function entryNames(values, collection) {
+    const tables = lookup(values, collection.path);
+    if (!tables.found || !isTable(tables.value))
+        return [];
+    return Object.keys(tables.value).filter(name => safeKey.test(name) && isTable(tables.value[name]));
+}
+
+// `field` of a collection as the setting of the entry called `name`.
+function entrySetting(collection, field, name) {
+    return Object.assign({}, field, {
+        path: `${collection.path}.${name}.${field.key}`
+    });
+}
+
+// `settings` with those of every entry that `values` has in `collections`.
+function settingsFor(values, settings, collections) {
+    const entries = [];
+    for (const collection of collections)
+        for (const name of entryNames(values, collection))
+            entries.push(...collection.fields.map(field => entrySetting(collection, field, name)));
+    return settings.concat(entries);
+}
+
+// The entries of `collection` in `values`, each with its name and every field at
+// its configured or default value. An entry that lacks a required field is left out.
+function collectionEntries(values, collection) {
+    const result = [];
+    for (const name of entryNames(values, collection)) {
+        const entry = {
+            name: name
+        };
+        const complete = collection.fields.every(field => {
+            const configured = lookup(values, `${collection.path}.${name}.${field.key}`);
+            const valid = configured.found && validateValue(field, configured.value);
+            entry[field.key] = clone(valid ? configured.value : field.defaultValue);
+            return valid || !field.required;
+        });
+        if (complete)
+            result.push(entry);
+    }
+    return result;
+}
+
+// Every problem with `values` against `settings` and `collections`, as
+// { parts, path, message }. `path` is the value or the table that does not fit,
+// and `parts` are its keys.
+function overrideProblems(values, settings, collections = []) {
     const problems = [];
-    const add = (path, message) => {
+    const addAt = (parts, path, message) => {
         if (!problems.some(problem => problem.path === path))
             problems.push({
+                parts: parts,
                 path: path,
                 message: message
             });
     };
+    const add = (path, message) => addAt(path.split("."), path, message);
 
-    for (const setting of settings) {
+    for (const collection of collections) {
+        const tables = lookup(values, collection.path);
+        if (!tables.found)
+            continue;
+        if (!isTable(tables.value)) {
+            add(collection.path, `Invalid object for ${collection.path}.`);
+            continue;
+        }
+        for (const name of Object.keys(tables.value)) {
+            const path = `${collection.path}.${name}`;
+            const parts = collection.path.split(".").concat([name]);
+            if (!safeKey.test(name))
+                addAt(parts, path, `Invalid name in ${path}. It takes letters, digits, - and _, and starts with a letter.`);
+            else if (!isTable(tables.value[name]))
+                add(path, `Invalid object for ${path}.`);
+            else
+                for (const field of collection.fields)
+                    if (field.required && !Object.prototype.hasOwnProperty.call(tables.value[name], field.key))
+                        add(path, `${path} needs ${field.key}.`);
+        }
+    }
+
+    for (const setting of settingsFor(values, settings, collections)) {
         const parts = setting.path.split(".");
         let cursor = values;
         let prefix = "";
@@ -190,19 +270,18 @@ function overrideProblems(values, settings) {
     return problems;
 }
 
-// The problems with `values` against `settings` in one line, or "".
-function validateOverridesFor(values, settings) {
+// The problems with `values` in one line, or "".
+function validateOverridesFor(values, settings, collections = []) {
     if (!isTable(values))
         return "The configuration root must be a TOML table.";
-    return overrideProblems(values, settings).map(problem => problem.message).join(" ");
+    return overrideProblems(values, settings, collections).map(problem => problem.message).join(" ");
 }
 
-// `values` without the ones that do not fit `settings`, whose settings then
-// take their defaults.
-function validOverrides(values, settings) {
+// `values` without the ones that do not fit, whose settings then take their defaults.
+function validOverrides(values, settings, collections = []) {
     const next = clone(values);
-    for (const problem of overrideProblems(values, settings))
-        remove(next, problem.path);
+    for (const problem of overrideProblems(values, settings, collections))
+        removeParts(next, problem.parts);
     return next;
 }
 
@@ -213,7 +292,7 @@ function schemaCompatibilityError(candidate, values, version) {
         return `Config version ${version} is newer than supported version ${candidate.version}.`;
     if (version < candidate.version)
         return `No migration from config version ${version} is available.`;
-    return validateOverridesFor(values, candidate.settings);
+    return validateOverridesFor(values, candidate.settings, candidate.collections);
 }
 
 function inferControl(specification, ui) {
@@ -230,7 +309,28 @@ function inferControl(specification, ui) {
     return "string";
 }
 
-function collectSettings(properties, prefix, categoryId, output, map) {
+// The tables under `path` that the user names, each with the same fields.
+function namedCollection(specification, path, categoryId) {
+    const entry = specification.additionalProperties;
+    if (!isTable(entry.properties) || Object.keys(entry.properties).length === 0)
+        throw new Error(`Schema entries of ${path} must contain settings.`);
+    const required = entry.required === undefined ? [] : entry.required;
+    if (!Array.isArray(required) || required.some(key => !Object.prototype.hasOwnProperty.call(entry.properties, key)))
+        throw new Error(`Schema entries of ${path} require an unknown setting.`);
+    const fields = [];
+    collectSettings(entry.properties, `${path}.*`, categoryId, fields, {}, [], required);
+    for (const field of fields)
+        field.key = field.path.slice(path.length + 3);
+    return {
+        path: path,
+        title: String(specification.title || path),
+        fields: fields
+    };
+}
+
+// Appends the settings in `properties` to `output` and `map`, and the tables with
+// names of the user's own to `collections`. Settings in `required` need no default.
+function collectSettings(properties, prefix, categoryId, output, map, collections, required = []) {
     for (const key of Object.keys(properties || {})) {
         if (!safeKey.test(key))
             throw new Error(`Schema key ${key} is not a safe path segment.`);
@@ -245,11 +345,16 @@ function collectSettings(properties, prefix, categoryId, output, map) {
                 throw new Error(`Schema properties for ${path} must be an object.`);
             if (Object.keys(specification.properties).length === 0)
                 throw new Error(`Schema object ${path} must contain settings.`);
-            collectSettings(specification.properties, path, categoryId, output, map);
+            collectSettings(specification.properties, path, categoryId, output, map, collections);
+            continue;
+        }
+        if (specification.type === "object" && isTable(specification.additionalProperties)) {
+            collections.push(namedCollection(specification, path, categoryId));
             continue;
         }
 
-        if (!Object.prototype.hasOwnProperty.call(specification, "default"))
+        const isRequired = required.indexOf(key) >= 0;
+        if (!isRequired && !Object.prototype.hasOwnProperty.call(specification, "default"))
             throw new Error(`Schema setting ${path} has no default.`);
         if (typeof specification.type !== "string" || specification.type === "")
             throw new Error(`Schema setting ${path} has no type.`);
@@ -284,7 +389,8 @@ function collectSettings(properties, prefix, categoryId, output, map) {
             format: String(specification.format || ""),
             title: String(specification.title || key),
             description: String(specification.description || ""),
-            defaultValue: clone(specification.default),
+            required: isRequired,
+            defaultValue: isRequired ? "" : clone(specification.default),
             minimum: specification.minimum === undefined ? null : Number(specification.minimum),
             maximum: specification.maximum === undefined ? null : Number(specification.maximum),
             minimumLength: specification.minLength === undefined ? null : Number(specification.minLength),
@@ -360,7 +466,7 @@ function collectSettings(properties, prefix, categoryId, output, map) {
         }
         if (setting.optionLabels.length > 0 && setting.optionLabels.length !== setting.enumValues.length)
             throw new Error(`Schema option labels for ${path} do not match its enum.`);
-        if (!validateValue(setting, setting.defaultValue))
+        if (!isRequired && !validateValue(setting, setting.defaultValue))
             throw new Error(`Schema default for ${path} is invalid.`);
 
         output.push(setting);
@@ -426,9 +532,9 @@ function migrateDocument(document, targetVersion) {
     return next;
 }
 
-// `source` migrated to `version` and checked against `settings`, as
-// { document, overrides, error }. `overrides` is the document without its version.
-function checkedDocument(source, version, settings) {
+// `source` migrated to `version` and checked, as { document, overrides, error }.
+// `overrides` is the document without its version.
+function checkedDocument(source, version, settings, collections = []) {
     try {
         const document = migrateDocument(source, version);
         const overrides = clone(document);
@@ -436,7 +542,7 @@ function checkedDocument(source, version, settings) {
         return {
             document,
             overrides,
-            error: validateOverridesFor(overrides, settings)
+            error: validateOverridesFor(overrides, settings, collections)
         };
     } catch (error) {
         return {
@@ -469,7 +575,7 @@ function appendComment(lines, text) {
     }
 }
 
-// The schema in `source` as { version, categories, pages, settings, map }.
+// The schema in `source` as { version, categories, pages, settings, collections, map }.
 // Throws on the first problem. The debug category is kept only for debug builds.
 function parseSchema(source, debugMode) {
     const document = JSON.parse(source);
@@ -490,6 +596,7 @@ function parseSchema(source, debugMode) {
 
     const nextCategories = [];
     const nextSettings = [];
+    const nextCollections = [];
     const nextMap = {};
 
     for (const categoryId of Object.keys(document.properties)) {
@@ -522,7 +629,7 @@ function parseSchema(source, debugMode) {
             order: order,
             hidden: ui.hidden === true
         });
-        collectSettings(category.properties, categoryId, categoryId, nextSettings, nextMap);
+        collectSettings(category.properties, categoryId, categoryId, nextSettings, nextMap, nextCollections);
     }
 
     nextCategories.sort((left, right) => left.order - right.order);
@@ -541,6 +648,7 @@ function parseSchema(source, debugMode) {
         categories: nextCategories,
         pages: nextPages,
         settings: nextSettings,
+        collections: nextCollections,
         map: nextMap
     };
 }
@@ -557,8 +665,10 @@ function canonicalDocument(overrides, settings, version) {
     return document;
 }
 
-// The canonical TOML file: settings in schema order with their descriptions.
-function serializedDocument(overrides, settings, categories, version) {
+// The canonical TOML file: settings in schema order with their descriptions, then
+// the entries of `collections`. Only the first entry of each describes its settings.
+function serializedDocument(overrides, schemaSettings, categories, version, collections = []) {
+    const settings = settingsFor(overrides || {}, schemaSettings, collections);
     const document = canonicalDocument(overrides, settings, version);
     const lines = [];
     appendComment(lines, "Minishell configuration.");
@@ -585,9 +695,11 @@ function serializedDocument(overrides, settings, categories, version) {
 
     const discoveredPaths = [];
     collectTablePaths(document, [], discoveredPaths);
+    const isCollection = tablePath => collections.some(collection => collection.path === tablePath.join("."));
     for (const tablePath of discoveredPaths)
-        if (!settingsByTable[JSON.stringify(tablePath)])
+        if (!settingsByTable[JSON.stringify(tablePath)] && !isCollection(tablePath))
             orderedTablePaths.push(tablePath);
+    const described = new Set();
 
     for (const tablePath of orderedTablePaths) {
         const table = tablePath.reduce((cursor, part) => cursor[part], document);
@@ -609,11 +721,15 @@ function serializedDocument(overrides, settings, categories, version) {
         for (const setting of tableSettings) {
             const key = setting.path.split(".").pop();
             knownKeys.add(key);
-            if (wroteValue)
-                lines.push("");
-            appendComment(lines, setting.title);
-            if (setting.description !== "")
-                appendComment(lines, setting.description);
+            const template = setting.key === undefined ? setting.path : `${tablePath.slice(0, -1).join(".")}.*.${setting.key}`;
+            if (!described.has(template)) {
+                if (wroteValue)
+                    lines.push("");
+                appendComment(lines, setting.title);
+                if (setting.description !== "")
+                    appendComment(lines, setting.description);
+            }
+            described.add(template);
             lines.push(`${Toml.formatKey(key)} = ${Toml.formatValue(table[key])}`);
             wroteValue = true;
         }
