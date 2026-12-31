@@ -191,6 +191,16 @@ Singleton {
             root.hide();
     }
 
+    // The open panel goes with its monitor, and does not return with it.
+    Connections {
+        target: Quickshell
+
+        function onScreensChanged(): void {
+            if (root.monitor !== "" && !Quickshell.screens.some(screen => screen.name === root.monitor))
+                root.hide();
+        }
+    }
+
     onPanelsChanged: Qt.callLater(root.syncPages)
     onPagesChanged: root.syncPages()
     onConfiguredChanged: {

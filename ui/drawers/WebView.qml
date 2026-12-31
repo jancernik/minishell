@@ -49,8 +49,8 @@ Item {
     component BrowserWindow: WebSurfaceItem {
         id: view
 
-        // Menus open inside the panel, which cuts off what goes past its edge.
-        property var watchedPopups: []
+        // The surfaces that belong to this window, such as its menus.
+        property var parts: []
 
         // The view whose frames the browser waits for, when two monitors show the page.
         function lead(): void {
@@ -58,16 +58,20 @@ Item {
                 view.setPrimary();
         }
 
+        // Qt looks for a screen that belongs to this window, and there is none. Without
+        // one, a surface has neither a picture nor a place.
+        function giveScreen(item: WaylandQuickItem): void {
+            if (!item.output)
+                item.output = WebPanels.screen?.output ?? null;
+        }
+
         // Puts a popup where the browser asked for it, but inside the panel. Its frame
-        // leaves out the shadow around it. Qt looks for a screen that belongs to this
-        // window, and there is none. A popup without one has neither a picture nor a place.
+        // leaves out the shadow around it.
         function place(popup: ShellSurfaceItem): void {
             const surface = popup.shellSurface as XdgSurface;
             const menu = surface?.popup;
             if (!menu)
                 return;
-            if (!popup.output)
-                popup.output = WebPanels.screen?.output ?? null;
             const frame = surface.windowGeometry;
             const base = menu.parentXdgSurface.windowGeometry;
             const corner = popup.parent.mapToItem(root, 0, 0);
@@ -77,32 +81,34 @@ Item {
             popup.y = Math.max(0, Math.min(y, root.height - frame.height)) - corner.y - frame.y;
         }
 
-        // Follows the popups of `parent`, and theirs.
-        function watchPopups(parent: Item): void {
-            view.watchedPopups = view.watchedPopups.filter(popup => popup);
-            const popups = [...parent.children].filter(child => child instanceof ShellSurfaceItem);
-            for (const popup of popups.filter(popup => !view.watchedPopups.includes(popup))) {
-                view.watchedPopups.push(popup);
-                // A menu closes when the page loses the keyboard to it.
-                popup.focusOnClick = false;
-                const place = () => view.place(popup);
-                for (const change of [popup.xChanged, popup.yChanged, popup.outputChanged])
-                    change.connect(place);
-                popup.shellSurface.windowGeometryChanged.connect(place);
-                popup.childrenChanged.connect(() => Qt.callLater(view.watchPopups, popup));
-                place();
+        // Follows what the browser draws over `parent`: its menus, its questions, such as
+        // the one for a permission, and theirs.
+        function watchParts(parent: Item): void {
+            view.parts = view.parts.filter(part => part);
+            const parts = [...parent.children].filter(child => child instanceof WaylandQuickItem);
+            for (const part of parts.filter(part => !view.parts.includes(part))) {
+                view.parts.push(part);
+                // The browser closes them when the page loses the keyboard.
+                part.focusOnClick = false;
+                part.outputChanged.connect(() => view.giveScreen(part));
+                part.childrenChanged.connect(() => Qt.callLater(view.watchParts, part));
+                view.giveScreen(part);
+                if (part instanceof ShellSurfaceItem) {
+                    const place = () => view.place(part);
+                    for (const change of [part.xChanged, part.yChanged, part.shellSurface.windowGeometryChanged])
+                        change.connect(place);
+                    place();
+                }
+                view.watchParts(part);
             }
         }
 
         output: WebPanels.screen.output
-        onOutputChanged: {
-            if (!view.output)
-                view.output = WebPanels.screen?.output ?? null;
-        }
+        onOutputChanged: view.giveScreen(view)
         // The panel moves, not the browser's window.
         moveItem: Item {}
         bufferLocked: root.elsewhere
-        onChildrenChanged: Qt.callLater(view.watchPopups, view)
+        onChildrenChanged: Qt.callLater(view.watchParts, view)
         Component.onCompleted: {
             view.lead();
             WebPanels.screen.giveCursorTo(view);

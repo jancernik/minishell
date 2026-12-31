@@ -24,12 +24,15 @@ Scope {
     property size size: Qt.size(0, 0)
     // The page fills its panel as if that were the screen, such as a video.
     property bool fullscreen: false
+    // Only the open page counts as looked at. Others may notify, and a browser refuses to
+    // show a question of a page behind another.
+    readonly property bool active: WebPanels.current === root.name
     // When the page asked for its window.
     property double openedAt: 0
 
     function fit(): void {
         if (root.surface && root.size.width > 0 && root.size.height > 0)
-            WebPanels.screen?.resize(root.surface, root.size, root.fullscreen);
+            WebPanels.screen?.resize(root.surface, root.size, root.fullscreen, root.active);
     }
 
     function adopt(surface: var): void {
@@ -66,6 +69,7 @@ Scope {
     }
 
     onSizeChanged: root.fit()
+    onActiveChanged: root.fit()
     // The browser opens the new address in a new window.
     onUrlChanged: root.surface?.toplevel.sendClose()
     Component.onDestruction: root.surface?.toplevel.sendClose()
