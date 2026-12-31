@@ -32,9 +32,15 @@ LiquidDrawerGroup {
     }
     readonly property bool live: Theme.workspaceLivePreviews && root.open
     readonly property bool elsewhere: HyprlandService.focusedMonitorName !== monitorName
-    readonly property size screenSize: Qt.size(Math.max(1, sceneWidth), Math.max(1, stage.height))
+    // The monitor's own size. The surface has none while it is mapped anew to come
+    // above a fullscreen window.
+    readonly property size monitorSize: {
+        const screen = root.liquidSurface?.modelData;
+        return Qt.size(Math.max(1, screen?.width ?? 0), Math.max(1, screen?.height ?? 0));
+    }
+    readonly property size screenSize: Qt.size(monitorSize.width, Math.max(1, monitorSize.height - stage.y))
     readonly property real tileWidth: {
-        const room = root.sceneWidth * 0.94 - UiMetrics.drawerPadding * 2 - UiMetrics.gap * (root.count - 1);
+        const room = root.monitorSize.width * 0.94 - UiMetrics.drawerPadding * 2 - UiMetrics.gap * (root.count - 1);
         return Math.max(UiMetrics.minimumTarget, Math.floor(Math.min(280, room / root.count)));
     }
     readonly property real pictureWidth: tileWidth - UiMetrics.gap * 2
@@ -160,7 +166,7 @@ LiquidDrawerGroup {
     WorkspaceBackdrop {
         id: wallpaper
         image: WallpaperService.imageFor(root.monitorName)
-        screenSize: Qt.size(Math.max(1, root.sceneWidth), Math.max(1, root.sceneHeight))
+        screenSize: root.monitorSize
         barHeight: root.stage.y
         detailed: root.presented || growth.active || tiles.growing
     }
