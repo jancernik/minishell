@@ -307,11 +307,19 @@ LiquidSurface {
         height: root.height - y
     }
 
+    // Where the workspace being left stays in view, below the panels.
+    Item {
+        id: workspaceCover
+        z: -0.5
+        anchors.fill: workspaceStage
+    }
+
     WorkspacePreview {
         id: workspacePreview
         triggerHovered: barHover.hovered
         triggers: workspaceRow
         stage: workspaceStage
+        cover: workspaceCover
         onOpenChanged: {
             if (!open)
                 return;

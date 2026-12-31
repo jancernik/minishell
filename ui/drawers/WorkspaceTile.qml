@@ -30,11 +30,20 @@ Controls.AbstractButton {
     property bool _asked: false
     property point _start: Qt.point(0, 0)
 
-    signal covered
+    // On its way to the whole screen, or there.
+    readonly property bool coming: _growing && !handover.running
+    readonly property bool grown: _growing && _progress === 1
+    property int _order: 0
 
-    function grow(): void {
+    // The growing picture hides all but the edge of what is below it.
+    signal covered
+    signal finished
+
+    // The picture with the highest `order` is on top.
+    function grow(order: int): void {
         handover.stop();
         picture.opacity = 1;
+        root._order = order;
         root._start = frame.mapToItem(root.stage, 0, 0);
         root._progress = 0;
         root._asked = false;
@@ -42,21 +51,22 @@ Controls.AbstractButton {
         growth.restart();
     }
 
-    // The workspace on screen changed, to this one if `here`. Its picture still
-    // finishes growing, and any other gives way.
-    function follow(here: bool): void {
-        if (root._growing && !(here && growth.running))
-            root.settle();
-    }
-
     // Lets go of the picture and shows what is below.
-    function settle(): void {
+    function release(): void {
+        if (!root.coming)
+            return;
         growth.stop();
-        unanswered.stop();
         handover.restart();
     }
 
-    // What still shows around the picture then is the edge of the same workspace.
+    // Lets go of a picture that another one hides.
+    function drop(): void {
+        growth.stop();
+        handover.stop();
+        root._growing = false;
+        picture.opacity = 1;
+    }
+
     on_ProgressChanged: {
         if (!root._growing || root._asked || root._progress < 0.985)
             return;
@@ -108,6 +118,8 @@ Controls.AbstractButton {
             height: root._growing ? root.stage.height : frame.height
             scale: root._growing ? shownScale : 1
             transformOrigin: Item.TopLeft
+            z: root._growing ? root._order : 0
+            live: root._growing
             // Ends as round as the screen's own corners, which it covers.
             radius: root._growing ? shownRadius / shownScale : UiMetrics.iconRadius
             windows: root.pictures || root._growing ? root.windows : []
@@ -123,19 +135,7 @@ Controls.AbstractButton {
         duration: UiMetrics.expansionDuration
         easing.type: Easing.BezierSpline
         easing.bezierCurve: UiMetrics.expansionCurve
-        onFinished: {
-            if (root.current)
-                root.settle();
-            else
-                unanswered.restart();
-        }
-    }
-
-    // Hyprland did not go there.
-    Timer {
-        id: unanswered
-        interval: 500
-        onTriggered: root.settle()
+        onFinished: root.finished()
     }
 
     SequentialAnimation {

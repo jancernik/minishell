@@ -7,9 +7,9 @@ import qs.services
 import qs.theme
 import qs.ui.components
 
-// A still picture of a window, taken when this is created and again when the
-// window changes size. A window on a hidden workspace does not redraw itself, so
-// its last picture is all there is. A window can be transparent, so the blurred
+// A picture of a window, taken when this is created and again when the window
+// changes size, or all the time while `live`. A window on a hidden workspace does
+// not redraw itself, so its last picture is all there is. A window can be transparent, so the blurred
 // wallpaper shows through it.
 ClippingRectangle {
     id: root
@@ -18,6 +18,8 @@ ClippingRectangle {
     // The blurred wallpaper of the whole monitor, and the part behind the window.
     required property Item backdrop
     required property rect backdropArea
+    property bool live: false
+    readonly property bool complete: view.opacity === 1
     property int attempts: 0
     property bool asking: true
     // The window's size on its monitor, which stays the same while the picture
@@ -41,6 +43,7 @@ ClippingRectangle {
     // mipmaps, so text stays readable instead of breaking up.
     ScreencopyView {
         id: view
+        live: root.live
         width: Math.max(root.width, sourceSize.width / 2)
         height: Math.max(root.height, sourceSize.height / 2)
         captureSource: root.asking ? HyprlandService.toplevelForAddress(root.address)?.wayland ?? null : null

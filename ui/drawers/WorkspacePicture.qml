@@ -13,9 +13,23 @@ ClippingRectangle {
 
     required property var windows
     required property WorkspaceBackdrop backdrop
+    property bool live: false
     readonly property real reduction: width / Math.max(1, backdrop.screenSize.width)
     // The bar's height at this size. The wallpaper continues behind the bar.
     readonly property real barHeight: backdrop.barHeight * reduction
+
+    // Whether the wallpaper and every window are there in full.
+    function isComplete(): bool {
+        const needed = root.backdrop.image.toString() !== "";
+        if (needed && detail.status !== Image.Ready)
+            return false;
+        for (let index = 0; index < places.count; index++) {
+            const picture = places.itemAt(index)?.children[0] as WindowPicture;
+            if (!picture?.complete)
+                return false;
+        }
+        return true;
+    }
 
     color: UiPalette.surface
 
@@ -33,11 +47,13 @@ ClippingRectangle {
         sourceSize: root.backdrop.previewSize
     }
     Wallpaper {
+        id: detail
         source: root.backdrop.detailed ? root.backdrop.image : ""
         sourceSize: root.backdrop.screenSize
     }
 
     Repeater {
+        id: places
         model: ScriptModel {
             values: root.windows
             objectProp: "address"
@@ -59,6 +75,7 @@ ClippingRectangle {
             WindowPicture {
                 anchors.fill: parent
                 address: place.modelData.address
+                live: root.live
                 backdrop: root.backdrop.blurred
                 backdropArea: root.backdrop.areaBehind(place.modelData)
                 radius: place.rounding

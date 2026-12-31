@@ -19,6 +19,8 @@ LiquidDrawerGroup {
     required property var triggers
     // The area windows can use, for a picture that grows into its workspace.
     required property Item stage
+    // The same area below the panels, for a picture of the workspace being left.
+    required property Item cover
     readonly property int count: Theme.workspacesPerMonitor
     readonly property int current: triggers.activeIndex
     readonly property string monitorName: LiquidRegistry.monitorName(liquidSurface)
@@ -63,24 +65,23 @@ LiquidDrawerGroup {
         root.showPane("workspaces", root.triggers.width / 2);
     }
 
-    // The workspace at `arrived` is on screen now, or -1 as the focus went to
-    // another monitor.
-    function leave(arrived: int): void {
-        root.hide();
-        for (let index = 0; index < root.count; index++)
-            (tileRepeater.itemAt(index) as WorkspaceTile)?.follow(index === arrived);
-    }
-
     function choose(index: int): void {
         if (index < 0 || index >= root.count)
             return;
         const tile = tileRepeater.itemAt(index) as WorkspaceTile;
         const here = index === root.current && !root.triggers.away;
         if (!here && root.grows)
-            tile.grow();
+            growth.go(index, root.coverable(tile.workspaceId));
         else if (!here)
             HyprlandService.focusWorkspace(tile.workspaceId);
         root.hide();
+    }
+
+    // A fullscreen window would hide the picture that still grows over it, and a
+    // workspace without a number has no picture.
+    function coverable(destination: int): bool {
+        const covered = HyprlandService.windows.some(window => window.workspace === destination && window.fullscreen);
+        return !covered && !root.triggers.away;
     }
 
     presentationId: "shell-workspaces"
@@ -90,10 +91,10 @@ LiquidDrawerGroup {
     emergeWidth: triggers.width
 
     onOpenChanged: HyprlandService.takeWorkspaceKeys(root.open)
-    onCurrentChanged: root.leave(root.current)
+    onCurrentChanged: root.hide()
     onElsewhereChanged: {
         if (root.elsewhere)
-            root.leave(-1);
+            root.hide();
     }
     Keys.onPressed: event => {
         const number = event.key - Qt.Key_0;
@@ -136,7 +137,33 @@ LiquidDrawerGroup {
         image: WallpaperService.imageFor(root.monitorName)
         screenSize: Qt.size(Math.max(1, root.sceneWidth), Math.max(1, root.sceneHeight))
         barHeight: root.stage.y
-        detailed: root.presented || tiles.growing
+        detailed: root.presented || growth.active || tiles.growing
+    }
+
+    WorkspaceGrowth {
+        id: growth
+        current: root.current
+        tiles: tileRepeater
+        cover: coverPicture
+        onSwitchRequested: index => HyprlandService.switchInstantly(root.triggers.workspaceId(index))
+    }
+
+    WorkspacePicture {
+        id: coverPicture
+
+        readonly property int workspaceId: root.triggers.workspaceId(growth.active ? growth.leaving : root.current)
+
+        parent: root.cover
+        anchors.fill: parent
+        opacity: growth.coverOpacity
+        // Leaves the bar's own corners in view.
+        radius: ScreenShape.radius
+        live: growth.preparing
+        backdrop: wallpaper
+        windows: {
+            const needed = root.presented || growth.active;
+            return needed ? HyprlandService.windows.filter(window => window.workspace === workspaceId) : [];
+        }
     }
 
     LiquidDismissal {
@@ -180,7 +207,8 @@ LiquidDrawerGroup {
                     stage: root.stage
                     width: root.tileWidth
                     onClicked: root.choose(index)
-                    onCovered: HyprlandService.switchInstantly(workspaceId)
+                    onCovered: growth.hidden(index)
+                    onFinished: growth.finished(index)
                     Keys.onLeftPressed: tiles.focusTile(Math.max(0, index - 1))
                     Keys.onRightPressed: tiles.focusTile(Math.min(root.count - 1, index + 1))
                     Keys.onReturnPressed: root.choose(index)
