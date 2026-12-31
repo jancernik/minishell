@@ -70,7 +70,7 @@ UiControlRow {
             return -1;
         }
     }
-    errorText: number.visible ? number.errorText : ""
+    errorText: number.visible ? number.errorText : textField.errorText
     onResetRequested: Config.resetValue(root.path)
 
     UiSwitch {
@@ -156,13 +156,18 @@ UiControlRow {
         Layout.fillWidth: true
         visible: root.kind === "string"
         tokens: root.tokens
+        messageVisible: false
         Accessible.name: root.title
+        onTextEdited: errorText = ""
+        // Text that does not fit stays, so it can be put right.
         onEditingFinished: {
             const next = ConfigLogic.completedText(root.setting, text);
-            if (next === String(root.value ?? ""))
-                text = next;
-            else if (!Config.setValue(root.path, next))
-                text = String(root.value ?? "");
+            if (next !== String(root.value ?? "") && !Config.setValue(root.path, next)) {
+                errorText = `This takes ${ConfigLogic.expectation(root.setting)}`;
+                return;
+            }
+            errorText = "";
+            text = next;
         }
     }
 
@@ -205,7 +210,7 @@ UiControlRow {
         target: textField
         property: "text"
         value: String(root.value ?? "")
-        when: !textField.activeFocus
+        when: !textField.activeFocus && !textField.hasError
         // Keeps the control's own value while inactive instead of restoring an old one.
         restoreMode: Binding.RestoreNone
     }

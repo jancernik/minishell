@@ -10,23 +10,39 @@ import argparse
 import ipaddress
 import json
 import os
+import re
 import shutil
+import string
 import subprocess
+import sys
 from pathlib import Path
+from urllib.parse import quote, urlsplit, urlunsplit
 
 HERE = Path(__file__).resolve().parent
 RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp"))
 EXTENSION_ID = "hfppheplcipgjpomeakpbhialfpmnneg"
 PORTAL = "org.freedesktop.portal"
 MISSING = 127
+# What the browser gets another value of than the programs it starts.
+OWN_ENVIRONMENT = ("PATH", "WAYLAND_DISPLAY", "DISPLAY", "DBUS_SESSION_BUS_ADDRESS", "GTK_THEME")
+
+
+def plain_address(url):
+    """`url` in ASCII, because Chromium takes no other letters on its command line."""
+    parts = urlsplit(url)
+    try:
+        host = parts.netloc.encode("idna").decode()
+    except UnicodeError:
+        host = parts.netloc
+    return quote(urlunsplit(parts._replace(netloc=host)), safe=string.punctuation)
 
 
 def site_pattern(host):
-    """The match pattern for the pages of `host` and the hosts below it."""
+    """The match pattern for the pages of `host` and the hosts below it, or None for no host."""
     try:
         ipaddress.ip_address(host)
     except ValueError:
-        return f"*://*.{host}/*"
+        return f"*://*.{host}/*" if re.fullmatch(r"[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*", host) else None
     return f"*://{host}/*"
 
 
@@ -35,8 +51,12 @@ def site_scripts(extension, directories):
     found = {}
     for directory in directories:
         for path in sorted(directory.glob("*")):
-            if path.suffix in (".css", ".js"):
-                found.setdefault(path.name, []).append(path)
+            if path.suffix not in (".css", ".js") or path.name.startswith("."):
+                continue
+            if site_pattern(path.stem) is None:
+                print(f"{path} is not named after a site", file=sys.stderr)
+                continue
+            found.setdefault(path.name, []).append(path)
 
     entries = []
     for name, paths in sorted(found.items()):
@@ -45,10 +65,14 @@ def site_scripts(extension, directories):
         for index, path in enumerate(paths):
             copy = f"sites/{index}-{name}"
             (extension / "sites").mkdir(exist_ok=True)
-            shutil.copyfile(path, extension / copy)
+            try:
+                shutil.copyfile(path, extension / copy)
+            except OSError as error:
+                print(f"{path} cannot be read: {error}", file=sys.stderr)
+                continue
             copies.append(copy)
-        matches = [site_pattern(name.removesuffix(f".{kind}"))]
-        entries.append({"matches": matches, kind: copies, "run_at": "document_start"})
+        if copies:
+            entries.append({"matches": [site_pattern(Path(name).stem)], kind: copies, "run_at": "document_start"})
     return entries
 
 
@@ -66,7 +90,9 @@ def write_extension(data, site_directories):
 def prepare_data(data):
     """Creates the browser's directory and lets the extension reach open-link.py."""
     preferences = data / "Default/Preferences"
-    preferences.parent.mkdir(parents=True, exist_ok=True)
+    data.mkdir(parents=True, exist_ok=True)
+    data.chmod(0o700)
+    preferences.parent.mkdir(exist_ok=True)
     # A new profile is told once to leave the title bar to the desktop.
     if not preferences.exists():
         preferences.write_text('{"browser":{"custom_chrome_frame":false}}', encoding="utf-8")
@@ -140,7 +166,7 @@ def limited(command, gibibytes):
     """`command` in a systemd scope of its own, so its memory does not count as the shell's."""
     if gibibytes < 1 or not shutil.which("systemd-run") or not (RUNTIME / "systemd/private").is_socket():
         return command
-    scope = ["systemd-run", "--user", "--scope", "--quiet", "--collect", "--slice-inherit"]
+    scope = ["systemd-run", "--user", "--scope", "--quiet", "--collect", "--slice-inherit", "--expand-environment=no"]
     return [*scope, "-p", f"MemoryMax={gibibytes}G", "-p", "MemorySwapMax=0", "--", *command]
 
 
@@ -158,11 +184,17 @@ def main():
     browser = shutil.which(options.browser)
     if browser is None:
         raise SystemExit(MISSING)
-    # A link that leaves the panel opens on the session's screen.
-    os.environ["MINISHELL_SESSION_DISPLAY"] = os.environ.get("WAYLAND_DISPLAY", "")
+    # Links, mail addresses and files open on the session's screen, with web/bin/xdg-open.
+    os.environ["MINISHELL_SESSION"] = json.dumps({name: os.environ.get(name) for name in OWN_ENVIRONMENT})
+    os.environ["PATH"] = f"{HERE / 'bin'}:{os.environ['PATH']}"
     os.environ["WAYLAND_DISPLAY"] = options.display
     os.environ.pop("DISPLAY", None)
-    command = [browser, f"--app={options.url}", f"--user-data-dir={options.data}", "--ozone-platform=wayland"]
+    command = [
+        browser,
+        f"--app={plain_address(options.url)}",
+        f"--user-data-dir={options.data}",
+        "--ozone-platform=wayland",
+    ]
     if not options.join:
         prepare_data(options.data)
         extension = write_extension(options.data, [HERE / "sites", *options.sites])

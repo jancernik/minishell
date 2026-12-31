@@ -204,8 +204,11 @@ function withEntry(values, collection, name, fields) {
 // and one in the local network is taken to be without encryption.
 function completedText(setting, text) {
     const typed = String(text).trim();
-    if (setting?.format !== "uri" || typed === "" || typed.includes("://"))
+    if (setting?.format !== "uri" || typed === "")
         return typed;
+    const scheme = /^[a-z][a-z0-9+.-]*:\/\//i.exec(typed);
+    if (scheme)
+        return scheme[0].toLowerCase() + typed.slice(scheme[0].length);
     const local = /^(localhost|[\d.]+|[^\/:]+\.(local|lan|home\.arpa))([:\/]|$)/i.test(typed);
     return (local ? "http://" : "https://") + typed;
 }
@@ -745,7 +748,8 @@ function serializedDocument(overrides, schemaSettings, categories, version, coll
 
     const discoveredPaths = [];
     collectTablePaths(document, [], discoveredPaths);
-    const isCollection = tablePath => collections.some(collection => collection.path === tablePath.join("."));
+    const collectionPaths = collections.map(collection => JSON.stringify(collection.path.split(".")));
+    const isCollection = tablePath => collectionPaths.includes(JSON.stringify(tablePath));
     for (const tablePath of discoveredPaths)
         if (!settingsByTable[JSON.stringify(tablePath)] && !isCollection(tablePath))
             orderedTablePaths.push(tablePath);

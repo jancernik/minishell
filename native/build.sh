@@ -13,12 +13,19 @@ version="$(pkg-config --modversion Qt6WaylandCompositor)"
 tools=/usr/lib/qt6
 protocols=/usr/share/wayland-protocols
 
-stamp="$version $(cat ../build.sh -- *.h *.cpp | sha256sum | cut -d ' ' -f 1)"
-if [[ "${1:-}" == --if-needed && "$(cat "$module/built-for" 2>/dev/null)" == "$stamp" ]]; then
+stamp="$version $(cat ../build.sh -- *.h *.cpp qmldir plugins.qmltypes | sha256sum | cut -d ' ' -f 1)"
+fits() { [[ "$(cat "$module/built-for" 2>/dev/null)" == "$stamp" ]]; }
+if [[ "${1:-}" == --if-needed ]] && fits; then
     exit 0
 fi
 
 mkdir -p "$gen" "$module"
+# Two shells can start at once, or one again while its first build still runs.
+exec 9>"$gen/lock"
+flock 9
+if [[ "${1:-}" == --if-needed ]] && fits; then
+    exit 0
+fi
 rm -f "$module/built-for"
 read -ra flags <<<"$(pkg-config --cflags "${libraries[@]}")"
 read -ra links <<<"$(pkg-config --libs "${libraries[@]}")"
@@ -50,7 +57,7 @@ done
 
 # Qt has no public way to replace the parts of its seat, hence -fno-access-control. The
 # library appears under its name only when it is complete.
-g++ -shared -fPIC -std=c++20 -O2 -Wall -fno-access-control "${flags[@]}" webhost.cpp -include pointer.h \
+g++ -shared -Wl,-z,defs -fPIC -std=c++20 -O2 -Wall -fno-access-control "${flags[@]}" webhost.cpp -include pointer.h \
     "$gen/moc_pointer.cpp" "${sources[@]}" "${objects[@]}" -o "$module/new.so" "${links[@]}"
 mv "$module/new.so" "$module/libminishellwebhost.so"
 cp qmldir plugins.qmltypes "$module"

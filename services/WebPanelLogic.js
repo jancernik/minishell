@@ -21,18 +21,29 @@ function profiles(panels) {
     return [...new Set(panels.map(profileOf))];
 }
 
-// The part of a window's app id that Chromium makes from the address it opened.
+// The part of a window's app id that Chromium makes from the address it opened. It
+// leaves out who logs in, and replaces what a file's name cannot have.
 function appIdFor(url) {
-    const parts = /^\w+:\/\/([^\/:?#]+)(?::\d+)?([^?#]*)/.exec(url);
+    const parts = /^\w+:\/\/(?:[^\/?#]*@)?([^\/:?#]+)(?::\d+)?([^?#]*)/.exec(url);
     if (!parts)
         return "";
-    return `${parts[1].toLowerCase()}_${(parts[2] || "/").replace(/\//g, "_")}`;
+    return `${parts[1].toLowerCase()}_${(parts[2] || "/").replace(/["*\/:<>?\\|]/g, "_")}`;
+}
+
+// Whether a window with this app id can show `url`.
+function fits(appId, url) {
+    return appIdFor(url) !== "" && appId.includes(appIdFor(url));
+}
+
+// Whether an app id is made from an address, as the ones of pages are.
+function isPageWindow(appId) {
+    return /^[^-]+-.+_.*-/.test(appId);
 }
 
 // The page that a new window belongs to: the one of `pages`, as { name, url }, with
 // the longest address the app id fits, or null.
 function pageFor(appId, pages) {
-    const fitting = pages.filter(page => appIdFor(page.url) !== "" && appId.includes(appIdFor(page.url)));
+    const fitting = pages.filter(page => fits(appId, page.url));
     return fitting.sort((left, right) => appIdFor(right.url).length - appIdFor(left.url).length)[0] ?? null;
 }
 

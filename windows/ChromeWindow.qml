@@ -69,14 +69,32 @@ LiquidSurface {
 
     // Quickshell sends a layer change with the next frame, and a covered
     // surface may never get one. A surface mapped anew starts on its layer.
+    // Quickshell still uses a surface after telling this window its size, so one that is
+    // unmapped from a change of size would crash the shell. It goes a moment later.
     function remap(): void {
-        root.visible = false;
-        Qt.callLater(() => root.visible = true);
+        Qt.callLater(root.unmap);
     }
 
-    function hideWebPanel(): void {
-        if (webDrawers.open)
-            WebPanels.hide();
+    property bool mapped: true
+    visible: root.mapped && !WebPanels.preparing
+
+    function unmap(): void {
+        root.mapped = false;
+        Qt.callLater(root.map);
+    }
+
+    function map(): void {
+        root.mapped = true;
+    }
+
+    // The module for web panels came after this window.
+    Connections {
+        target: WebPanels
+
+        function onScreenChanged(): void {
+            if (WebPanels.screen && root.visible)
+                root.remap();
+        }
     }
 
     function endRedundantPeek(): void {
@@ -121,7 +139,10 @@ LiquidSurface {
     // Brings the surface above a fullscreen window while a web panel is on it. The
     // panel then hangs from the screen's edge.
     function syncPanel(): void {
-        if (webDrawers.presented && root.barCovered) {
+        // A surface that is mapped anew has no size at first, and its panels close for that
+        // moment while they stay open.
+        const up = webDrawers.open || webDrawers.presented;
+        if (up && root.barCovered) {
             if (root.panelLifted || root.barLifted)
                 return;
             root.panelLifted = true;
@@ -129,7 +150,7 @@ LiquidSurface {
             root.remap();
             return;
         }
-        if (!root.panelLifted || webDrawers.presented)
+        if (!root.panelLifted || up)
             return;
         root.barWithheld = root.barCovered;
         root.panelLifted = false;
@@ -171,7 +192,9 @@ LiquidSurface {
         onFinished: {
             if (!root.barLifted || root.barPeeking || root.barSlide < 1)
                 return;
-            root.barWithheld = root.barCovered;
+            // A panel that opened meanwhile keeps the surface where it is.
+            root.panelLifted = root.barCovered && (webDrawers.open || webDrawers.presented);
+            root.barWithheld = root.barCovered && !root.panelLifted;
             root.barLifted = false;
         }
     }
@@ -320,7 +343,7 @@ LiquidSurface {
                 return;
             notificationDrawer.centerOpen = false;
             workspacePreview.hide();
-            root.hideWebPanel();
+            WebPanels.hide();
         }
     }
 
@@ -333,7 +356,7 @@ LiquidSurface {
                 return;
             indicatorDrawers.hide();
             workspacePreview.hide();
-            root.hideWebPanel();
+            WebPanels.hide();
         }
     }
 
@@ -366,7 +389,7 @@ LiquidSurface {
                 return;
             indicatorDrawers.hide();
             notificationDrawer.centerOpen = false;
-            root.hideWebPanel();
+            WebPanels.hide();
         }
     }
 
@@ -397,6 +420,7 @@ LiquidSurface {
         }
         onPresentedChanged: root.syncPanel()
         onOpenChanged: {
+            root.syncPanel();
             if (!open)
                 return;
             indicatorDrawers.hide();
@@ -424,7 +448,7 @@ LiquidSurface {
             mouse.accepted = !overDrawer && mouse.y >= bar.y + bar.height;
             if (!mouse.accepted)
                 return;
-            root.hideWebPanel();
+            WebPanels.hide();
             for (const drawer of capturing.filter(drawer => drawer.dismissal.clickCloses || drawer.typing)) {
                 if (drawer === notificationDrawer)
                     notificationDrawer.dismiss();

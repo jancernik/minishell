@@ -1291,7 +1291,7 @@
           "default": "chromium",
           "minLength": 1,
           "title": "Browser",
-          "description": "The command of the browser that shows the pages. It has to be based on Chromium.",
+          "description": "The command of the browser that shows the pages. It has to be based on Chromium. Google Chrome works without the fixes for single sites, and keeps links to other sites in the panel.",
           "x-ui": {
             "page": "web",
             "section": "browser",
@@ -1304,7 +1304,7 @@
           "maximum": 64,
           "default": 4,
           "title": "Memory limit",
-          "description": "The memory in GiB that one browser can use before its pages are ended. Needs systemd.",
+          "description": "The memory in GiB that one browser can use before its pages are ended. Takes effect when the browser starts. Needs systemd.",
           "x-ui": {
             "page": "web",
             "section": "browser",

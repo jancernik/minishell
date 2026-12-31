@@ -27,6 +27,7 @@ TestCase {
     function test_windowsFindTheirPage() {
         compare(WebPanelLogic.appIdFor("https://web.Example.com"), "web.example.com__");
         compare(WebPanelLogic.appIdFor("http://10.0.0.2:8123/board/main?kiosk=1#top"), "10.0.0.2__board_main");
+        compare(WebPanelLogic.appIdFor("https://me:secret@example.com/a:b"), "example.com__a_b");
         compare(WebPanelLogic.appIdFor("nonsense"), "");
         const pages = [
             {
@@ -42,6 +43,12 @@ TestCase {
         compare(WebPanelLogic.pageFor("chrome-example.com__-Default", pages).name, "root");
         compare(WebPanelLogic.pageFor("chrome-other.com__-Default", pages), null);
         compare(WebPanelLogic.pageFor("", pages), null);
+    }
+
+    function test_pageWindowsAreNamedAfterAnAddress() {
+        verify(WebPanelLogic.isPageWindow("chrome-xn--mnchen-3ya.example__-Default"));
+        verify(!WebPanelLogic.isPageWindow("chromium"));
+        verify(!WebPanelLogic.isPageWindow(""));
     }
 
     function test_panelsTakeAPartOfTheScreen() {

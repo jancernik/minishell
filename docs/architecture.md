@@ -80,8 +80,13 @@ The module uses private interfaces of Qt and has to be built for the installed v
 - Qt looks for a screen that belongs to the window an item is in. It finds none, so `WebView` hands the screen to each view, and to the menus and questions that a browser opens over its page. A surface without a screen gets no picture.
 - A view exists only while its panel can be seen. A hidden page gets no frame events, so it stops drawing. Only the open page is told that it is active, which lets the others notify.
 - A panel can open on one monitor while it still closes on another. The new view becomes the one whose frames the page waits for, and the old one keeps its last picture.
-- Chromium names its windows after the address they were started with, and `WebPanelLogic.pageFor()` finds the page of a window by that.
-- `end()` closes the browsers' windows and waits for up to two seconds before the shell goes. Browsers write down new logins only when they end in order.
+- Qt keeps one texture for each picture of a page, so the windows of all monitors have to share theirs. The module sets that up, and only for windows created after it. The chrome windows therefore wait for it at the start, for up to a second, and are mapped anew when it was built later than that. This needs OpenGL, the default.
+- Chromium names its windows after the address they were started with, and `WebBrowser.take()` gives a window to the page it was asked for by that. A browser is asked for one page at a time, so a window whose name was written another way still finds its page.
+- `end()` closes the browsers' windows and waits for up to three seconds before the shell goes. Browsers write down new logins only when they end in order.
+- Quickshell still uses a layer surface after telling its window a new size, so `ChromeWindow.remap()` never unmaps it from within a change of size.
+- `followFocus()` keeps the nested screen's keyboard on the page that has the shell's. The session's clipboard is read when a page gets the keyboard, and never before, because reading it makes the shell wait for the program that copied.
+- The module moves what is dragged out of a page itself. Qt's items would look for the target on a screen of their window, and there is none. Qt speaks version 1 of that protocol, which cannot say what a drop may do, so a browser refuses drops inside a page.
+- What a browser starts itself, such as a mail program, goes through `web/bin/xdg-open`, which runs it on the session's screen.
 - A browser that ends is started again after a growing delay. After four quick ends in a row it stays off until its panel is opened.
 - A panel under a notification or an indicator's drawer is cut out where that lies over it. The pages are drawn above the liquid field, so they would cover it otherwise.
 

@@ -297,6 +297,9 @@ TestCase {
         compare(ConfigLogic.completedText(address, "192.168.1.20:8123"), "http://192.168.1.20:8123");
         compare(ConfigLogic.completedText(address, "home.local/board"), "http://home.local/board");
         compare(ConfigLogic.completedText(address, "local.example"), "https://local.example");
+        compare(ConfigLogic.completedText(address, "HTTPS://chat.example/A"), "https://chat.example/A");
+        const query = "chat.example/?next=https://other.example";
+        compare(ConfigLogic.completedText(address, query), "https://" + query);
         compare(ConfigLogic.completedText(address, ""), "");
         compare(ConfigLogic.completedText({
             format: ""

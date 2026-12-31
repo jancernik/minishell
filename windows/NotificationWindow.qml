@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell.Wayland
 import qs.liquid
+import qs.services
 import qs.ui.drawers
 
 // Critical notifications above a fullscreen window. They need a surface of
@@ -17,7 +18,27 @@ LiquidSurface {
     maxShapes: 1
     maxInputRegions: 1
     fullScreenInput: alerts.typing
-    visible: alerts.alerts.length > 0 || alerts.presented
+    visible: !root.raising && (alerts.alerts.length > 0 || alerts.presented)
+
+    // Off for a moment, to be mapped above the others.
+    property bool raising: false
+    readonly property bool besidePanel: WebPanels.current !== "" && WebPanels.monitor === root.monitorName
+
+    // A web panel brings the chrome above a fullscreen window, and the surface that was
+    // mapped last lies on top.
+    onBesidePanelChanged: {
+        if (root.besidePanel && root.visible)
+            raise.restart();
+    }
+
+    Timer {
+        id: raise
+        interval: 150
+        onTriggered: {
+            root.raising = true;
+            Qt.callLater(() => root.raising = false);
+        }
+    }
 
     // While a reply is typed, a click elsewhere only ends the typing.
     MouseArea {

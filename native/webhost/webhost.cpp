@@ -11,9 +11,11 @@
 #include <QtGui/QClipboard>
 #include <QtGui/QCursor>
 #include <QtGui/QGuiApplication>
+#include <QtGui/QOpenGLContext>
 #include <QtGui/QPainter>
 #include <QtGui/QPixmap>
 #include <QtGui/QScreen>
+#include <QtGui/private/qopenglcontext_p.h>
 #include <QtQml/QQmlExtensionPlugin>
 #include <QtQml/QQmlListProperty>
 #include <QtQml/qqml.h>
@@ -21,6 +23,7 @@
 #include <QtQuick/QQuickWindow>
 #include <QtQuick/QSGNode>
 #include <QtWaylandCompositor/QWaylandBufferRef>
+#include <QtWaylandCompositor/QWaylandDrag>
 #include <QtWaylandCompositor/QWaylandCompositorExtension>
 #include <QtWaylandCompositor/QWaylandOutput>
 #include <QtWaylandCompositor/QWaylandOutputMode>
@@ -33,6 +36,9 @@
 #include <QtWaylandCompositor/QWaylandXdgShell>
 #include <QtWaylandCompositor/private/qwaylandpresentationtime_p.h>
 #include <QtWaylandCompositor/private/qwaylandsurface_p.h>
+#include <QtWaylandCompositor/private/qwlclientbuffer_p.h>
+#include <QtWaylandCompositor/private/qwldatadevicemanager_p.h>
+#include <QtWaylandCompositor/private/qwldatasource_p.h>
 #include <algorithm>
 #include <atomic>
 #include <csignal>
@@ -44,10 +50,21 @@
 // Marks what takeClipboard() handed over, which Qt then reports like a page's own copy.
 static const QString handedOver = QStringLiteral("application/x-minishell-host");
 
-static QMimeData *copyOf(const QMimeData *from) {
-    auto *copy = new QMimeData;
-    for (const QString &format : from->formats()) copy->setData(format, from->data(format));
+static std::unique_ptr<QMimeData> copyOf(const QMimeData *from, const QStringList &formats) {
+    auto copy = std::make_unique<QMimeData>();
+    for (const QString &format : formats) copy->setData(format, from->data(format));
     return copy;
+}
+
+// What a page can use of the session's clipboard. Each format is read from the program
+// that copied it, which the shell waits for, so there are few.
+static QStringList usefulFormats(const QMimeData *data) {
+    QStringList texts, pictures;
+    for (const QString &format : data->formats()) {
+        if (format.startsWith("text/plain") || format == "text/html" || format == "text/uri-list") texts << format;
+        if (format == "image/png") pictures << format;
+    }
+    return texts.isEmpty() ? pictures : texts;
 }
 
 class WebHost : public QWaylandQuickCompositor {
@@ -57,6 +74,7 @@ class WebHost : public QWaylandQuickCompositor {
     Q_CLASSINFO("DefaultProperty", "data")
 public:
     WebHost() {
+        shareTextures();
         setRetainedSelectionEnabled(true);
         connect(this, &QWaylandCompositor::createdChanged, this, &WebHost::prepare);
     }
@@ -65,7 +83,7 @@ public:
 
     // Ends one browser, or all of them, and waits until they have written down what they
     // have, such as new logins. Closing its windows makes a browser do that, a signal
-    // does not. They need their screen meanwhile.
+    // does not. They need their screen meanwhile. One without a window has nothing to save.
     Q_INVOKABLE void end(int process = 0) {
         if (!isCreated()) return;
         QSet<int> processes;
@@ -75,6 +93,10 @@ public:
             processes.insert(owner);
             auto *window = QWaylandXdgSurface::findIn(const_cast<QWaylandSurface *>(surface));
             if (window && window->toplevel()) window->toplevel()->sendClose();
+        }
+        if (process > 0 && !processes.contains(process) && runs(process)) {
+            ::kill(process, SIGTERM);
+            processes.insert(process);
         }
         const auto running = [&] { return std::any_of(processes.cbegin(), processes.cend(), &WebHost::runs); };
         waitWhile(running, 2000);
@@ -107,10 +129,13 @@ public:
         if (m_window) {
             disconnect(m_window, nullptr, m_output, nullptr);
             disconnect(m_window, nullptr, m_time, nullptr);
+            disconnect(m_window, nullptr, this, nullptr);
             m_window->removeEventFilter(this);
         }
         m_window = window;
         window->installEventFilter(this);
+        connect(window, &QQuickWindow::activeFocusItemChanged, this, &WebHost::followFocus);
+        followFocus();
         connect(window, &QQuickWindow::beforeSynchronizing, m_output, &QWaylandOutput::frameStarted,
                 Qt::DirectConnection);
         connect(window, &QQuickWindow::afterRendering, m_output, &QWaylandOutput::sendFrameCallbacks,
@@ -168,6 +193,7 @@ protected:
                 return true;
             }
         }
+        if (m_dragging && object == m_window && drag(event)) return true;
         if (event->type() == QEvent::Wheel)
             if (auto *pointer = qobject_cast<HostPointer *>(QWaylandSeatPrivate::get(defaultSeat())->pointer.get()))
                 pointer->prepare(static_cast<QWheelEvent *>(event));
@@ -176,12 +202,28 @@ protected:
 
     void retainedSelectionReceived(QMimeData *data) override {
         if (data->hasFormat(handedOver)) return;
+        m_given = copyOf(data, data->formats());
+        m_given->setData(handedOver, "1");
+        m_unread = false;
         m_own = true;
-        QGuiApplication::clipboard()->setMimeData(copyOf(data));
+        QGuiApplication::clipboard()->setMimeData(copyOf(data, data->formats()).release());
         m_own = false;
     }
 
 private:
+    // Lets the windows of all monitors use the same textures. Qt keeps one texture for each
+    // picture of a page, and drawing it in a window that does not share it overwrites
+    // whatever that window has under its number. Only windows created later share.
+    static void shareTextures() {
+        if (QOpenGLContext::globalShareContext()) return;
+        if (QQuickWindow::graphicsApi() != QSGRendererInterface::OpenGL) return;
+        auto *context = new QOpenGLContext;
+        if (context->create())
+            qt_gl_set_global_share_context(context);
+        else
+            delete context;
+    }
+
     // Whether a process still runs. One that ended stays listed until its parent asks.
     static bool runs(int process) {
         QFile file(QStringLiteral("/proc/%1/stat").arg(process));
@@ -209,9 +251,14 @@ private:
         m_time = new QWaylandPresentationTime(this);
         m_time->setExtensionContainer(this);
         if (!m_time->isInitialized()) m_time->initialize();
-        connect(QGuiApplication::clipboard(), &QClipboard::dataChanged, this, &WebHost::takeClipboard);
-        takeClipboard();
+        connect(QGuiApplication::clipboard(), &QClipboard::dataChanged, this, [this] {
+            if (m_own || QGuiApplication::clipboard()->ownsClipboard()) return;
+            m_unread = true;
+            offerClipboard();
+        });
+        connect(defaultSeat(), &QWaylandSeat::keyboardFocusChanged, this, &WebHost::offerClipboard);
         connect(defaultSeat(), &QWaylandSeat::cursorSurfaceRequested, this, &WebHost::setCursor);
+        connect(defaultSeat()->drag(), &QWaylandDrag::dragStarted, this, [this] { m_dragging = true; });
         m_shapes = std::make_unique<CursorShapes>(display(), [this](wl_client *client, Qt::CursorShape shape) {
             m_cursorView.reset();
             m_cursorClient = client;
@@ -230,14 +277,86 @@ private:
         m_output->setCurrentMode(mode);
     }
 
-    void takeClipboard() {
-        const QMimeData *data = QGuiApplication::clipboard()->mimeData();
-        if (m_own || QGuiApplication::clipboard()->ownsClipboard()) return;
-        if (!data || data->formats().isEmpty()) return;
-        std::unique_ptr<QMimeData> given(copyOf(data));
-        given->setData(handedOver, "1");
-        overrideSelection(given.get());
-        m_given = std::move(given);
+    // Hands the clipboard to the page with the keyboard. It is only read for a page, so
+    // copying elsewhere never makes the shell wait.
+    void offerClipboard() {
+        const QWaylandSurface *page = defaultSeat()->keyboardFocus();
+        auto *device = QWaylandSeatPrivate::get(defaultSeat())->dataDevice();
+        // Qt expects every client to have asked for a clipboard.
+        if (!page || !device || !device->resourceMap().contains(page->waylandClient())) return;
+        if (m_unread) {
+            m_unread = false;
+            const QMimeData *data = QGuiApplication::clipboard()->mimeData();
+            const QStringList formats = data ? usefulFormats(data) : QStringList();
+            m_given.reset();
+            if (formats.isEmpty()) return;
+            m_given = copyOf(data, formats);
+            m_given->setData(handedOver, "1");
+        } else if (auto *source = QWaylandCompositorPrivate::get(this)->dataDeviceManager()->m_current_selection_source;
+                   source && source->resource()->client() == page->waylandClient()) {
+            return;
+        }
+        if (m_given) overrideSelection(m_given.get());
+    }
+
+    // The page that has the shell's keyboard focus has the nested screen's as well. When
+    // something else takes it, the page must not wait for the end of a held key.
+    void followFocus() {
+        auto *item = m_window ? qobject_cast<QWaylandQuickItem *>(m_window->activeFocusItem()) : nullptr;
+        if (item && item->surface() && item->inputEventsEnabled()) {
+            defaultSeat()->setKeyboardFocus(item->surface());
+            return;
+        }
+        if (m_keyboard) m_keyboard->letGo();
+        defaultSeat()->setKeyboardFocus(nullptr);
+    }
+
+    QtWayland::DataDevice *dragDevice() const { return QWaylandSeatPrivate::get(defaultSeat())->dataDevice(); }
+
+    // The item a drag started from has dropped it by now, unless that item has gone. Qt's
+    // version of the protocol has no word for the end of a drag that was `dropped`, and a
+    // page starts no other before it hears one.
+    void endDrag(bool dropped) {
+        if (defaultSeat()->drag()->origin()) defaultSeat()->drag()->drop();
+        if (auto *source = dragDevice()->m_dragDataSource; source && dropped)
+            wl_data_source_send_cancelled(source->resource()->handle);
+    }
+
+    // Follows something dragged out of a page, and returns whether `event` was its
+    // movement. Qt's items look for the target on a screen that belongs to their window,
+    // and there is none.
+    bool drag(const QEvent *event) {
+        QPointF place;
+        switch (event->type()) {
+        case QEvent::MouseMove:
+            place = static_cast<const QMouseEvent *>(event)->position();
+            break;
+        case QEvent::TouchUpdate:
+            place = static_cast<const QTouchEvent *>(event)->points().constFirst().position();
+            break;
+        case QEvent::MouseButtonPress:
+        case QEvent::MouseButtonRelease:
+        case QEvent::TouchEnd:
+        case QEvent::TouchCancel:
+            m_dragging = false;
+            QMetaObject::invokeMethod(
+                this, [this, dropped = dragDevice()->m_dragFocusResource != nullptr] { endDrag(dropped); },
+                Qt::QueuedConnection);
+            return false;
+        default:
+            return false;
+        }
+        m_items.removeAll(nullptr);
+        // The browser's own windows come after the page they lie on.
+        const auto over = std::find_if(m_items.crbegin(), m_items.crend(), [&](const auto &item) {
+            return item->window() == m_window && item->isVisible() && item->surface() &&
+                   item->contains(item->mapFromScene(place));
+        });
+        if (over == m_items.crend())
+            defaultSeat()->drag()->dragMove(nullptr, {});
+        else
+            defaultSeat()->drag()->dragMove((*over)->surface(), (*over)->mapToSurface((*over)->mapFromScene(place)));
+        return true;
     }
 
     void setCursor(QWaylandSurface *surface, int x, int y, QWaylandClient *client) {
@@ -289,6 +408,10 @@ private:
     QPoint m_cursorSpot;
     // Set while a page's copy goes to the session, which reports it back.
     bool m_own = false;
+    // The session's clipboard holds something no page was given yet.
+    bool m_unread = true;
+    // Something is being dragged out of a page.
+    bool m_dragging = false;
 };
 
 // Shows a browser's window. A browser that is resized cuts its picture out of a larger
@@ -298,6 +421,9 @@ class WebSurfaceItem : public QWaylandQuickShellSurfaceItem {
     Q_OBJECT
 protected:
     QSGNode *updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *data) override {
+        // The window this was last drawn in may have taken the texture with it.
+        const QWaylandBufferRef buffer = view()->currentBuffer();
+        if (!oldNode && buffer.hasBuffer()) buffer.buffer()->m_textureDirty = true;
         QSGNode *node = QWaylandQuickShellSurfaceItem::updatePaintNode(oldNode, data);
         if (node) node->markDirty(QSGNode::DirtyGeometry);
         return node;

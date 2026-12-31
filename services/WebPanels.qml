@@ -34,6 +34,12 @@ Singleton {
     readonly property var pages: pageModel.instances
     readonly property var browsers: browserModel.instances
 
+    // The windows that show pages wait for this. They can only share their pictures with
+    // each other when the module is there first. The settings are read too late to tell
+    // whether there are panels, so the file is asked. A build takes longer than anyone
+    // would wait for the bar, so then the windows are created again after it.
+    property bool preparing: root.enabled && /^\s*\[web\.panels\./m.test(configFile.text())
+
     // The open panel and its monitor, or empty.
     property string current: ""
     property string monitor: ""
@@ -42,9 +48,13 @@ Singleton {
     property var screen: null
     // Why there is no screen, or empty.
     property string screenError: ""
+    // The compiled module is being built, which takes a moment after an update of Qt.
+    readonly property bool building: !root.screen && root.screenError === "" && builder.running
 
-    // The open panel when a shortcut went down, to return to after a peek.
+    // The shortcut that is down, the panel it left open, and what was open before it,
+    // to return to after a peek.
     property string _heldName: ""
+    property string _nameAfter: ""
     property string _nameBefore: ""
     property string _monitorBefore: ""
     property double _heldAt: 0
@@ -61,10 +71,14 @@ Singleton {
         return root.browsers.find(browser => browser.profile === page?.profile) ?? null;
     }
 
+    function hasMonitor(name: string): bool {
+        return Quickshell.screens.some(screen => screen.name === name);
+    }
+
     function show(name: string, monitor = ""): bool {
         const target = monitor || HyprlandService.focusedMonitorName;
         const page = root.page(name);
-        if (!page || !target)
+        if (!page || !root.hasMonitor(target))
             return false;
         page.wanted = true;
         const browser = root.browserOf(page);
@@ -95,24 +109,26 @@ Singleton {
     }
 
     // A shortcut went down. It toggles its panel, and one that is held returns to
-    // what was open before.
+    // what was open before. With another one still down, that is from before both.
     function press(name: string): void {
+        if (root._heldName === "" || root._heldName === name) {
+            root._nameBefore = root.current;
+            root._monitorBefore = root.monitor;
+        }
         root._heldName = name;
-        root._nameBefore = root.current;
-        root._monitorBefore = root.monitor;
         root._heldAt = Date.now();
         root.toggle(name);
+        root._nameAfter = root.current;
     }
 
     function release(name: string): void {
         if (root._heldName !== name)
             return;
         root._heldName = "";
-        if (Date.now() - root._heldAt < WebPanelLogic.peekAfter)
+        // Something else opened or closed a panel meanwhile, which then stays so.
+        if (Date.now() - root._heldAt < WebPanelLogic.peekAfter || root.current !== root._nameAfter)
             return;
-        if (root._nameBefore !== "")
-            root.show(root._nameBefore, root._monitorBefore);
-        else
+        if (root._nameBefore === "" || !root.show(root._nameBefore, root._monitorBefore))
             root.hide();
     }
 
@@ -123,8 +139,21 @@ Singleton {
     }
 
     function build(): void {
-        root.screenError = "";
         builder.running = true;
+    }
+
+    FileView {
+        id: configFile
+
+        path: Config.userConfigPath
+        blockLoading: true
+        printErrors: false
+    }
+
+    Timer {
+        interval: 1000
+        running: root.preparing
+        onTriggered: root.preparing = false
     }
 
     // The compiled module fits the installed Qt now.
@@ -141,8 +170,11 @@ Singleton {
         screen.windowOpened.connect(root.placeWindow);
         screen.activationRequested.connect(root.reveal);
         const ready = () => {
-            if (screen.output)
-                root.screen = screen;
+            if (!screen.output)
+                return;
+            root.screenError = "";
+            root.screen = screen;
+            root.preparing = false;
         };
         screen.outputChanged.connect(ready);
         ready();
@@ -151,18 +183,20 @@ Singleton {
     function placeWindow(toplevel: var, surface: var): void {
         const client = root.screen.processOf(surface.surface);
         const browser = root.browsers.find(browser => browser.processId === client) ?? null;
+        const adopted = () => root.pages.some(page => page.surface === surface);
         const adopt = () => {
+            if (adopted() || browser?.take(toplevel, surface, false))
+                return;
             const candidates = (browser?.pages ?? root.pages).filter(page => page.wanted && !page.surface);
-            if (!root.pages.some(page => page.surface === surface))
-                WebPanelLogic.pageFor(toplevel.appId, candidates)?.adopt(surface);
+            WebPanelLogic.pageFor(toplevel.appId, candidates)?.adopt(surface);
         };
         toplevel.appIdChanged.connect(adopt);
         adopt();
         // A window draws nothing before it is told a size.
-        if (!root.pages.some(page => page.surface === surface))
+        if (!adopted())
             root.screen.resizeWindow(surface, Qt.size(0, 0));
         surface.surface.hasContentChanged.connect(() => {
-            if (!surface.surface?.hasContent || root.pages.some(page => page.surface === surface))
+            if (!surface.surface?.hasContent || adopted() || browser?.take(toplevel, surface, true))
                 return;
             const pages = browser?.pages ?? [];
             const owner = pages.find(page => page.name === root.current) ?? pages.find(page => page.surface);
@@ -196,7 +230,7 @@ Singleton {
         target: Quickshell
 
         function onScreensChanged(): void {
-            if (root.monitor !== "" && !Quickshell.screens.some(screen => screen.name === root.monitor))
+            if (root.monitor !== "" && !root.hasMonitor(root.monitor))
                 root.hide();
         }
     }

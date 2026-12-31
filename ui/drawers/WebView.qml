@@ -26,6 +26,12 @@ Item {
         (views[views.length - 1] ?? pageView).takeFocus();
     }
 
+    // Called before the view goes.
+    function release(): void {
+        for (const view of [pageView, ...root.windowViews])
+            WebPanels.screen?.release(view);
+    }
+
     onShownChanged: {
         if (!root.shown)
             return;
@@ -114,7 +120,6 @@ Item {
             WebPanels.screen.giveCursorTo(view);
         }
         onSurfaceChanged: view.lead()
-        Component.onDestruction: WebPanels.screen?.release(view)
     }
 
     BrowserWindow {

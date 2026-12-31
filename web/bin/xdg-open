@@ -1,0 +1,26 @@
+#!/usr/bin/env python3
+"""Runs the desktop's own command of this name outside the panel's browser.
+
+The browser draws on a screen inside the shell, where another program would not be seen.
+"""
+
+import json
+import os
+import shutil
+import sys
+from pathlib import Path
+
+for name, value in json.loads(os.environ.pop("MINISHELL_SESSION", "{}")).items():
+    if value is None:
+        os.environ.pop(name, None)
+    else:
+        os.environ[name] = value
+command = shutil.which(Path(sys.argv[0]).name)
+if command is None or Path(command).resolve() == Path(__file__).resolve():
+    raise SystemExit(3)
+command = [command, *sys.argv[1:]]
+if shutil.which("systemd-run"):
+    # The session starts it, so it does not count towards the panel's memory limit. Without
+    # the option, an address could ask for the values of the session's variables.
+    command = ["systemd-run", "--user", "--quiet", "--collect", "--expand-environment=no", *command]
+os.execvp(command[0], command)

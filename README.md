@@ -159,7 +159,7 @@ preload = true     # load with the shell, or when first opened
 profile = ""       # panels with the same profile share logins and a browser
 ```
 
-The panel is centered along its edge, and `width` or `height` at 100 fills the screen that way. Changes apply at once, and only a new address loads the page again.
+The panel is centered along its edge, and `width` or `height` at 100 fills the screen that way. Changes apply at once, and only a new address or profile loads the page again.
 
 Each panel has a global shortcut named after it. A tap opens or closes it on the focused monitor. Held, it shows the panel until the key is let go, and then brings back what was open before.
 
@@ -177,11 +177,11 @@ qs ipc -p ~/minishell call web close
 
 One panel is open at a time. Opening another one, an indicator's panel, the notifications or the workspace preview closes it, and so does a click beside it on any monitor. Popups and the volume readout lie on top and leave it open. Escape belongs to the page. Over a fullscreen window the panel comes without the bar, from the screen's edge.
 
-Links to other sites open in the desktop's browser. A click on a page's notification opens its panel. Menus, file windows and questions of the browser appear inside the panel. A page that goes fullscreen, such as a video, fills the panel.
+A link to another site that asks for a new tab opens in the desktop's browser, and any other link stays in the panel. A window of its own, such as one to log in, shows over the page. A click on a page's notification opens its panel. Menus, file windows and questions of the browser appear inside the panel. A page that goes fullscreen, such as a video, fills the panel.
 
 Web panels need a browser based on Chromium, `chromium` by default, and a small compiled part. The shell builds that itself at its first start and after an update of Qt, in about ten seconds, with `gcc`, `pkg-config`, `wayland-protocols`, `qt6-wayland` and `qt6-declarative`. A panel says so when the browser is missing or the build fails. With `xdg-dbus-proxy` the browser's file window opens inside the panel, and with systemd each browser has a memory limit of its own, `memoryLimit` under `[web]`.
 
-The browsers keep their data in `~/.local/share/minishell-web`, apart from any other browser. Removing a panel leaves its data there. Styles and scripts for a single site go into `~/.config/minishell/web/`, named after the site, such as `chat.example.com.css`. A browser reads them when it starts.
+The browsers keep their data in `~/.local/share/minishell-web`, apart from any other browser. Removing a panel leaves its data there. Styles and scripts for a single site go into `~/.config/minishell/web/`, named after the site, such as `chat.example.com.css`. A browser reads them when it starts. They and the links to other sites need an extension, which Google's own builds of Chrome do not load, so Chromium is the better choice.
 
 ## Appearance
 

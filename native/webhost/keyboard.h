@@ -5,6 +5,7 @@
 #include <QtGui/QGuiApplication>
 #include <QtGui/QKeyEvent>
 #include <QtGui/qguiapplication_platform.h>
+#include <QtGui/qpa/qwindowsysteminterface.h>
 #include <QtWaylandCompositor/QWaylandKeyboard>
 #include <QtWaylandCompositor/QWaylandSeat>
 #include <QtWaylandCompositor/private/qwaylandkeyboard_p.h>
@@ -22,13 +23,18 @@ public:
         m_keyboard = wl_seat_get_keyboard(session->seat());
         static const wl_keyboard_listener listener = {
             [](void *self, wl_keyboard *, uint format, int fd, uint size) {
+                deliverKeys();
                 static_cast<SessionKeyboard *>(self)->useKeymap(format, fd, size);
                 close(fd);
             },
             [](void *, wl_keyboard *, uint, wl_surface *, wl_array *) {},
-            [](void *self, wl_keyboard *, uint, wl_surface *) { static_cast<SessionKeyboard *>(self)->letGo(); },
+            [](void *self, wl_keyboard *, uint, wl_surface *) {
+                deliverKeys();
+                static_cast<SessionKeyboard *>(self)->letGo();
+            },
             [](void *, wl_keyboard *, uint, uint, uint, uint) {},
             [](void *self, wl_keyboard *, uint, uint depressed, uint latched, uint locked, uint group) {
+                deliverKeys();
                 static_cast<SessionKeyboard *>(self)->hold(depressed, latched, locked, group);
             },
             [](void *self, wl_keyboard *, int rate, int delay) {
@@ -40,7 +46,11 @@ public:
         wl_keyboard_add_listener(m_keyboard, &listener, this);
     }
     ~SessionKeyboard() {
-        if (m_keyboard) wl_keyboard_destroy(m_keyboard);
+        if (!m_keyboard) return;
+        if (wl_keyboard_get_version(m_keyboard) >= WL_KEYBOARD_RELEASE_SINCE_VERSION)
+            wl_keyboard_release(m_keyboard);
+        else
+            wl_keyboard_destroy(m_keyboard);
     }
     Q_DISABLE_COPY(SessionKeyboard)
 
@@ -60,7 +70,19 @@ public:
         priv()->sendKeyEvent(code, down);
     }
 
+    // Releases every key the page still holds.
+    void letGo() {
+        auto *d = priv();
+        for (uint code : std::exchange(m_down, {})) d->sendKeyEvent(code, WL_KEYBOARD_KEY_STATE_RELEASED);
+        d->resetKeyboardState();
+        hold(0, 0, d->modsLocked, d->group);
+    }
+
 private:
+    // Qt reads the text of every key in the shell from the state kept here. Keys that
+    // came before a change have to be read with the state they were typed in.
+    static void deliverKeys() { QWindowSystemInterface::flushWindowSystemEvents(); }
+
     QWaylandKeyboardPrivate *priv() const { return QWaylandKeyboardPrivate::get(m_seat->keyboard()); }
 
     // Gives the pages the session's own layout, so no layout is configured twice.
@@ -76,17 +98,12 @@ private:
         letGo();
         d->pendingKeymap = false;
         d->scanCodesByQtKey.clear();
+        // Qt maps the new layout without letting go of the last one.
+        if (d->keymap_area && d->keymap_area != MAP_FAILED) munmap(d->keymap_area, d->keymap_size);
         d->createXKBState(keymap);
         xkb_keymap_unref(keymap);
         for (auto *resource : d->resourceMap()) d->send_keymap(resource->handle, format, d->keymap_fd, d->keymap_size);
         hold(d->modsDepressed, d->modsLatched, d->modsLocked, d->group);
-    }
-
-    void letGo() {
-        auto *d = priv();
-        for (uint code : std::exchange(m_down, {})) d->sendKeyEvent(code, WL_KEYBOARD_KEY_STATE_RELEASED);
-        d->resetKeyboardState();
-        hold(0, 0, d->modsLocked, d->group);
     }
 
     // Qt adds each key to a state of its own, so that is set to the session's as well.

@@ -27,6 +27,10 @@ Scope {
     // Only the open page counts as looked at. Others may notify, and a browser refuses to
     // show a question of a page behind another.
     readonly property bool active: WebPanels.current === root.name
+    // The browser that opened the page, which can be another one than its profile now asks for.
+    property var host: null
+    // The shell closes the page's window itself, to load it again.
+    property bool renewing: false
     // When the page asked for its window.
     property double openedAt: 0
 
@@ -37,6 +41,8 @@ Scope {
 
     function adopt(surface: var): void {
         root.surface = surface;
+        root.host = WebPanels.browserOf(root);
+        root.renewing = false;
         const toplevel = surface.toplevel;
         const {
             setFullscreen,
@@ -52,7 +58,7 @@ Scope {
         surface.surface.surfaceDestroyed.connect(() => {
             if (root?.surface !== surface)
                 return;
-            WebPanels.browserOf(root)?.pageClosed(root);
+            root.host?.pageClosed(root, root.renewing);
             root.surface = null;
         });
         root.fit();
@@ -68,9 +74,17 @@ Scope {
         });
     }
 
+    // The browser opens the page again in a new window.
+    function renew(): void {
+        if (!root.surface)
+            return;
+        root.renewing = true;
+        root.surface.toplevel.sendClose();
+    }
+
     onSizeChanged: root.fit()
     onActiveChanged: root.fit()
-    // The browser opens the new address in a new window.
-    onUrlChanged: root.surface?.toplevel.sendClose()
+    onUrlChanged: root.renew()
+    onProfileChanged: root.renew()
     Component.onDestruction: root.surface?.toplevel.sendClose()
 }

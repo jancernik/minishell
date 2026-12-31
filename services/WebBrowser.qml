@@ -22,8 +22,9 @@ Scope {
     readonly property bool failed: failures > WebPanelLogic.retryDelays.length
     property int failures: 0
     property double startedAt: 0
-    // The page a browser was just asked to open.
+    // The page a browser was just asked to open, and its address then.
     property string opening: ""
+    property string openingUrl: ""
 
     function command(page: var, join: bool): var {
         const sites = Config.userConfigDirectory + "/web";
@@ -44,6 +45,7 @@ Scope {
         process.command = root.command(page, main.running);
         page.openedAt = Date.now();
         root.opening = page.name;
+        root.openingUrl = page.url;
         patience.restart();
         process.running = true;
     }
@@ -55,12 +57,43 @@ Scope {
         root.advance();
     }
 
-    // Counts an end of the browser, or of a page, and waits before the next start.
-    function restartLater(since: double): void {
-        const next = WebPanelLogic.afterEnd(Date.now() - since, root.failures);
-        root.failures = next.failures;
+    // Gives a new window to the page that was asked for, and returns whether it was the
+    // window of that. With `drawn`, one whose name does not fit the address counts too,
+    // because a browser can write an address in another way. A page that has changed or
+    // gone in the meantime has no use for its window.
+    function take(toplevel: var, surface: var, drawn: bool): bool {
+        if (root.opening === "")
+            return false;
+        const fits = WebPanelLogic.fits(toplevel.appId, root.openingUrl);
+        if (!fits && !(drawn && WebPanelLogic.isPageWindow(toplevel.appId)))
+            return false;
+        const page = root.pages.find(page => page.name === root.opening && page.url === root.openingUrl);
+        if (page?.surface)
+            return false;
+        if (page) {
+            page.adopt(surface);
+            return true;
+        }
+        root.settle();
+        toplevel.sendClose();
+        root.pageClosed(null, true);
+        return true;
+    }
+
+    // The browser is not expected to open a page any more.
+    function settle(): void {
         root.opening = "";
         patience.stop();
+    }
+
+    // Waits before the next start, and counts an end of the browser or of a page that
+    // the shell did not ask for.
+    function restartLater(since: double, asked = false): void {
+        const failures = asked ? 0 : root.failures;
+        const next = WebPanelLogic.afterEnd(Date.now() - since, failures);
+        if (!asked)
+            root.failures = next.failures;
+        root.settle();
         if (next.delay < 0)
             return;
         waiting.interval = next.delay;
@@ -68,9 +101,10 @@ Scope {
     }
 
     // A page went. That is either the browser's end, which its process reports in a
-    // moment, or the page closed its own window.
-    function pageClosed(page: var): void {
-        closing.since = page.openedAt;
+    // moment, or the page closed its own window. `asked` tells that the shell wanted it.
+    function pageClosed(page: var, asked: bool): void {
+        closing.since = page?.openedAt ?? 0;
+        closing.asked = asked;
         closing.restart();
     }
 
@@ -81,10 +115,8 @@ Scope {
     }
 
     onMissingPagesChanged: {
-        if (root.pages.some(page => page.name === root.opening && page.surface)) {
-            root.opening = "";
-            patience.stop();
-        }
+        if (root.pages.some(page => page.name === root.opening && page.surface))
+            root.settle();
         Qt.callLater(root.advance);
     }
     Component.onCompleted: root.advance()
@@ -115,17 +147,17 @@ Scope {
         target: main
 
         function onExited(exitCode: int): void {
+            const asked = closing.running && closing.asked;
             closing.stop();
             // Without a browser to hand its page to, it would become one itself.
             if (joining.running)
                 joining.signal(15);
             if (exitCode === 127) {
                 root.notInstalled = true;
-                root.opening = "";
-                patience.stop();
+                root.settle();
                 return;
             }
-            root.restartLater(root.startedAt);
+            root.restartLater(root.startedAt, asked);
         }
     }
 
@@ -143,9 +175,10 @@ Scope {
         id: closing
 
         property double since: 0
+        property bool asked: false
 
         interval: 500
-        onTriggered: root.restartLater(closing.since)
+        onTriggered: root.restartLater(closing.since, closing.asked)
     }
 
     // A browser that shows no page after this long is asked again.

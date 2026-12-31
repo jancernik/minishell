@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import Quickshell
 import qs.liquid
 import qs.services
 import qs.theme
@@ -18,7 +19,14 @@ LiquidDrawerPane {
     readonly property var page: WebPanels.pages.find(page => page.name === root.modelData) ?? null
     readonly property var settings: root.page?.panel ?? null
     readonly property var margins: WebPanelLogic.pageMargins(root.page?.edge ?? "top")
-    readonly property bool placed: root.settings !== null && (root.drawer?.sceneWidth ?? 0) > 0
+    readonly property bool placed: {
+        // A window has some other size until it is on its monitor.
+        const drawer = root.drawer;
+        const screen = Quickshell.screens.find(screen => screen.name === drawer?.monitorName);
+        if (!root.settings || !screen)
+            return false;
+        return drawer.sceneWidth === screen.width && drawer.sceneHeight === screen.height;
+    }
     readonly property size panelSize: {
         const drawer = root.drawer;
         if (!root.placed)
@@ -39,6 +47,8 @@ LiquidDrawerPane {
     readonly property string problem: {
         if (WebPanels.screenError !== "")
             return "screen";
+        if (WebPanels.building)
+            return "building";
         if (root.browser?.notInstalled)
             return "browser";
         return root.browser?.failed ? "ended" : "";
@@ -46,7 +56,10 @@ LiquidDrawerPane {
 
     // The page takes the size of the panel that shows it, and before that of any.
     function claim(): void {
-        if (root.page && root.placed && (root.shown || root.page.size.width <= 0))
+        if (!root.page || !root.placed)
+            return;
+        const size = root.page.size;
+        if (root.shown || size.width <= 0 || size.height <= 0)
             root.page.size = root.pageSize;
     }
 
@@ -84,6 +97,7 @@ LiquidDrawerPane {
         clip: true
         onWantedChanged: {
             if (!view.wanted) {
+                (view.item as WebView)?.release();
                 view.source = "";
                 return;
             }
@@ -125,13 +139,17 @@ LiquidDrawerPane {
 
             UiStateMessage {
                 width: Math.min(360, root.width - 2 * UiMetrics.drawerPadding)
-                iconName: "error"
+                iconName: root.problem === "building" ? "web" : "error"
                 title: {
+                    if (root.problem === "building")
+                        return "Preparing web panels";
                     if (root.problem === "browser")
                         return `${message.browserName} isn't installed`;
                     return root.problem === "ended" ? "The page keeps closing" : "Web panels couldn't be built";
                 }
                 detail: {
+                    if (root.problem === "building")
+                        return "";
                     if (root.problem === "browser")
                         return "Web panels need it, or another browser based on Chromium that you choose in the settings.";
                     if (root.problem === "ended")
@@ -142,6 +160,7 @@ LiquidDrawerPane {
 
             UiButton {
                 anchors.horizontalCenter: parent.horizontalCenter
+                visible: root.problem !== "building"
                 text: "Try again"
                 onClicked: WebPanels.show(root.modelData, WebPanels.monitor)
             }
