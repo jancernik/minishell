@@ -28,6 +28,8 @@ Rendering defaults are set by pragmas at the top of `shell.qml`, so any launcher
 hl.bind("SUPER + SHIFT + R", hl.dsp.exec_cmd("uwsm app -- ~/minishell/run.sh --restart"))
 ```
 
+With systemd, `run.sh` limits the shell to 6 GB of memory, so a fault in it ends the shell and not the session. The limit does not cover memory of the graphics driver.
+
 Run `run.sh --debug` for a debug build with the debug panel; see [docs/development.md](docs/development.md#debug-tools).
 
 ## Settings

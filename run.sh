@@ -50,4 +50,11 @@ if $restart; then
     fi
 fi
 
-exec qs --no-duplicate -p "$shell_dir" "$@"
+# A memory limit of its own keeps a runaway shell from taking the session with it.
+# The shell uses less than 1 GiB. Memory of the graphics driver is not counted.
+limit=()
+if command -v systemd-run >/dev/null && [ -S "${XDG_RUNTIME_DIR:-}/systemd/private" ]; then
+    limit=(systemd-run --user --scope --quiet --collect --slice-inherit -p MemoryMax=6G -p MemorySwapMax=0 --)
+fi
+
+exec "${limit[@]}" qs --no-duplicate -p "$shell_dir" "$@"
