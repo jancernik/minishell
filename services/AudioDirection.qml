@@ -10,8 +10,6 @@ Item {
     readonly property bool output: kind === "output"
     readonly property var devices: output ? AudioService.outputs : AudioService.inputs
     readonly property var node: output ? AudioService.sinkNode : AudioService.sourceNode
-    // The device asked for last, before the change is confirmed.
-    readonly property var chosenNode: (output ? AudioService.pendingOutput : AudioService.pendingInput) ?? node
     readonly property bool ready: AudioService.available && (node?.ready ?? false) && node.audio !== null
     // While a newly chosen device binds, the last level stays, so an icon and a
     // slider move straight to the new device's level.

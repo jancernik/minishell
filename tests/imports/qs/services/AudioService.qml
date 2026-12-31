@@ -48,7 +48,7 @@ QtObject {
         return true;
     }
 
-    function choose(kind: string, name: string): bool {
+    function choose(kind: string, name: string, quietly = false): bool {
         const node = (kind === "output" ? root.outputs : root.inputs).find(device => device.name === name) ?? null;
         if (kind === "output") {
             root.pendingOutput = root.confirms ? null : node;
@@ -57,7 +57,7 @@ QtObject {
             root.pendingInput = root.confirms ? null : node;
             root.sourceNode = root.confirms ? node : root.sourceNode;
         }
-        return root.log(`choose ${kind} ${name}`);
+        return root.log(`choose ${kind} ${name}${quietly ? " quietly" : ""}`);
     }
 
     function cycle(kind: string): bool {

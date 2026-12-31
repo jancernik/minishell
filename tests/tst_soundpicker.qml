@@ -18,10 +18,10 @@ TestCase {
         compare(SoundPicker.name, "Headphones");
         verify(SoundPicker.step("output"));
         compare(SoundPicker.name, "Television");
-        compare(OsdService.soundRequests, ["output devices", "output devices"]);
+        compare(OsdService.deviceRequests, ["output Dac Headphones", "output Dac Television"]);
         compare(AudioService.calls, []);
         SoundPicker.commit();
-        compare(AudioService.calls, ["choose output Television"]);
+        compare(AudioService.calls, ["choose output Television quietly"]);
         verify(!SoundPicker.active);
     }
 
@@ -40,6 +40,7 @@ TestCase {
         compare(AudioService.sinkNode.name, "Dac");
         SoundPicker.step("output");
         compare(SoundPicker.name, "Television");
+        compare(OsdService.deviceRequests[1], "output Headphones Television");
     }
 
     function test_aDeviceThatDisappearsIsSteppedOver() {
@@ -52,7 +53,7 @@ TestCase {
     function test_theOnlyDeviceIsShown() {
         verify(SoundPicker.step("input"));
         compare(SoundPicker.name, "Microphone");
-        compare(OsdService.soundRequests, ["input devices"]);
+        compare(OsdService.deviceRequests, ["input Microphone Microphone"]);
         SoundPicker.commit();
         compare(AudioService.calls, []);
     }
@@ -103,7 +104,7 @@ TestCase {
         HyprlandService.soundKeyPressed("output", 4);
         compare(HyprlandService.answeredSoundKeys, [4]);
         HyprlandService.soundKeyReleased();
-        compare(AudioService.calls, ["choose output Headphones"]);
+        compare(AudioService.calls, ["choose output Headphones quietly"]);
         AudioService.available = false;
         HyprlandService.soundKeyPressed("output", 5);
         compare(HyprlandService.answeredSoundKeys, [4]);

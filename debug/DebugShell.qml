@@ -48,7 +48,8 @@ Scope {
                 key: kind,
                 label: kind === "volume" ? "Volume" : "Brightness",
                 iconName: kind,
-                value
+                value,
+                audioSource: kind === "volume" ? false : null
             }, screenName);
         }
 

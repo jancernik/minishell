@@ -7,9 +7,8 @@ import "../../liquid" as Liquid
 import "../components" as Components
 import "../components/IconGlyphs.js" as IconGlyphs
 
-// A per-monitor OSD. Snapshot panes keep outgoing content intact while the shared
-// liquid frame switches to the latest request. The sound readouts are live and
-// take the pointer; the others are passive.
+// A passive, per-monitor OSD. Snapshot panes keep outgoing content intact
+// while the shared liquid frame switches to the latest request.
 Liquid.LiquidDrawerGroup {
     id: root
 
@@ -18,11 +17,6 @@ Liquid.LiquidDrawerGroup {
     property string _currentType: ""
     // Key of the readout on screen, empty while hidden.
     readonly property string currentKey: presented ? (_activePane?.request?.key ?? "") : ""
-    // The sound readout is in use, so it stays.
-    readonly property bool _engaged: {
-        const sound = root.open && root._currentType === "sound";
-        return sound && (root._activePane.engaged || SoundPicker.kind === root._activePane.kind);
-    }
     property var _held: null
     property bool _heldLocked: false
     property bool _showingHeld: false
@@ -35,7 +29,7 @@ Liquid.LiquidDrawerGroup {
     alignment: Qt.AlignHCenter
     contentTransition: Liquid.LiquidDrawerGroup.ContentTransition.Fade
     boundsMargin: 16
-    acceptsInput: open && presented && _currentType === "sound"
+    acceptsInput: false
 
     function textOf(value: var): string {
         return typeof value === "string" ? value.trim() : "";
@@ -46,6 +40,11 @@ Liquid.LiquidDrawerGroup {
             return "";
         const name = root.textOf(value);
         return IconGlyphs.glyph(name) ? name : "device";
+    }
+
+    function accessibleMessage(request: var): string {
+        const prefix = request.cycleGroup === "audio-output" ? "Output: " : request.cycleGroup === "audio-input" ? "Input: " : "";
+        return prefix && !request.text.startsWith(prefix) ? prefix + request.text : request.text;
     }
 
     function holdFor(value: var, fallback: int): int {
@@ -163,13 +162,23 @@ Liquid.LiquidDrawerGroup {
         return true;
     }
 
-    // Shows the level or the devices of one direction of sound.
-    function showSound(kind: string, part: string): bool {
-        const pane = kind === "output" ? soundOutput : kind === "input" ? soundInput : null;
-        if (pane === null || (part !== "level" && part !== "devices"))
+    // Shows the devices of one direction of sound until the key is let go.
+    function showDevices(kind: string, from: string, picked: string): bool {
+        const pane = kind === "output" ? outputs : kind === "input" ? inputs : null;
+        if (pane === null)
             return false;
-        pane.present(part);
-        return root.present(pane, "sound", 1800);
+        pane.show(from, picked);
+        if (!root.present(pane, "devices", 0))
+            return false;
+        dismissTimer.stop();
+        return true;
+    }
+
+    // Closes the device switcher once the key is up and the pick was seen.
+    function finishPick(): void {
+        const switching = root.open && root._currentType === "devices";
+        if (switching && !SoundPicker.active && root._activePane.shown)
+            root.withdraw();
     }
 
     function showLevel(payload: var): bool {
@@ -184,7 +193,10 @@ Liquid.LiquidDrawerGroup {
             label,
             iconName: root.iconOf(payload.iconName),
             value,
-            valueText: root.textOf(payload.valueText) || String(Math.round(value))
+            valueText: root.textOf(payload.valueText) || String(Math.round(value)),
+            audioSource: typeof payload.audioSource === "boolean" ? payload.audioSource : null,
+            muted: payload.muted === true,
+            storedValue: Number.isFinite(payload.storedValue) ? Math.max(0, Math.min(100, payload.storedValue)) : value
         };
         const active = root._activePane;
         const sameSource = root._currentType === "level" && active?.request?.key === key;
@@ -234,13 +246,6 @@ Liquid.LiquidDrawerGroup {
         return root.present(pane, "message", root.holdFor(payload.holdMs, 3000));
     }
 
-    on_EngagedChanged: {
-        if (root._engaged || !root.open || root._showingHeld)
-            return;
-        dismissTimer.interval = 1000;
-        dismissTimer.restart();
-    }
-
     onOpenChanged: {
         if (!open) {
             dismissTimer.stop();
@@ -251,14 +256,18 @@ Liquid.LiquidDrawerGroup {
         }
     }
 
+    Connections {
+        target: SoundPicker
+        function onActiveChanged(): void {
+            root.finishPick();
+        }
+    }
+
     Timer {
         id: dismissTimer
         objectName: "osd-dismiss-timer"
         repeat: false
-        onTriggered: {
-            if (!root._engaged)
-                root.withdraw();
-        }
+        onTriggered: root.withdraw()
     }
 
     Timer {
@@ -281,20 +290,23 @@ Liquid.LiquidDrawerGroup {
                 label: "",
                 iconName: "device",
                 value: 0,
-                valueText: ""
+                valueText: "",
+                audioSource: null,
+                muted: false,
+                storedValue: 0
             })
-        readonly property bool hasIcon: request.iconName !== ""
+        readonly property bool hasIcon: request.audioSource !== null || request.iconName !== ""
 
         paneWidth: 264
         paneHeight: 54
         Accessible.role: Accessible.ProgressBar
         Accessible.name: request.label
-        Accessible.description: request.valueText
+        Accessible.description: request.muted ? request.valueText + ", muted" : request.valueText
 
         Components.UiIcon {
             x: 20
             anchors.verticalCenter: parent.verticalCenter
-            visible: pane.request.iconName !== "" && pane.request.iconName !== "brightness"
+            visible: pane.request.audioSource === null && pane.request.iconName !== "" && pane.request.iconName !== "brightness"
             name: pane.request.iconName
             iconSize: 20
         }
@@ -302,8 +314,18 @@ Liquid.LiquidDrawerGroup {
             objectName: "osd-level-brightness-icon"
             x: 20
             anchors.verticalCenter: parent.verticalCenter
-            visible: pane.request.iconName === "brightness"
+            visible: pane.request.audioSource === null && pane.request.iconName === "brightness"
             percent: pane.request.value
+            iconSize: 20
+        }
+        Components.AudioLevelIcon {
+            objectName: "osd-level-audio-icon"
+            x: 20
+            anchors.verticalCenter: parent.verticalCenter
+            visible: pane.request.audioSource !== null
+            isSource: pane.request.audioSource === true
+            muted: pane.request.muted
+            percent: pane.request.storedValue
             iconSize: 20
         }
         Components.UiProgress {
@@ -358,7 +380,7 @@ Liquid.LiquidDrawerGroup {
         paneWidth: Math.min(Math.max(1, root.sceneWidth - 32), Math.min(520, message.textWidth + (hasIcon ? 64 : 32)))
         paneHeight: 56
         Accessible.role: Accessible.AlertMessage
-        Accessible.name: request.text
+        Accessible.name: root.accessibleMessage(request)
 
         Components.UiIcon {
             objectName: "osd-message-icon"
@@ -377,17 +399,19 @@ Liquid.LiquidDrawerGroup {
         }
     }
 
-    SoundReadout {
-        id: soundOutput
-        paneId: "sound-output"
+    DeviceSwitcher {
+        id: outputs
+        paneId: "outputs"
         kind: "output"
         drawer: root
+        onShownChanged: root.finishPick()
     }
-    SoundReadout {
-        id: soundInput
-        paneId: "sound-input"
+    DeviceSwitcher {
+        id: inputs
+        paneId: "inputs"
         kind: "input"
         drawer: root
+        onShownChanged: root.finishPick()
     }
     LevelPane {
         id: level0

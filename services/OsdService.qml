@@ -2,7 +2,6 @@ pragma Singleton
 
 import Quickshell
 import qs.services
-import "AudioLogic.js" as AudioLogic
 import "OsdRequests.js" as OsdRequests
 
 // Routes feature and script requests to independent per-monitor OSDs. A view
@@ -18,7 +17,7 @@ Singleton {
         root.withheldKeys = OsdRequests.withholding(root.withheldKeys, owner, keys);
         for (const surface of LiquidRegistry.surfaces) {
             const osd = root.osdFor(LiquidRegistry.monitorName(surface));
-            if (osd && root.isWithheld(osd.currentKey))
+            if (osd && OsdRequests.withheld(root.withheldKeys, osd.currentKey))
                 osd.withdraw();
         }
     }
@@ -32,27 +31,24 @@ Singleton {
     }
 
     function showLevel(payload: var, monitorName = ""): bool {
-        if (root.isWithheld(payload?.key ?? ""))
+        if (OsdRequests.withheld(root.withheldKeys, payload?.key))
             return true;
         const osd = root.osdFor(monitorName);
         return osd !== null && osd.showLevel(payload);
     }
 
     function showMessage(payload: var, monitorName = ""): bool {
-        if (root.isWithheld(payload?.key ?? ""))
+        if (OsdRequests.withheld(root.withheldKeys, payload?.key))
             return true;
         const osd = root.osdFor(monitorName);
         return osd !== null && osd.showMessage(payload);
     }
 
-    // Shows one direction of sound, "output" or "input", by its "level" or its
-    // "devices". The readout reads both from AudioService.
-    function showSound(kind: string, part: string, monitorName = ""): bool {
-        const levelKey = kind === "output" ? "volume" : "microphone";
-        if (root.isWithheld(AudioLogic.osdKey(part === "level" ? levelKey : kind)))
-            return true;
+    // Shows the devices of one direction of sound, "output" or "input", with the
+    // mark going from one device to another. It stays while SoundPicker is active.
+    function showDevices(kind: string, from: string, picked: string, monitorName = ""): bool {
         const osd = root.osdFor(monitorName);
-        return osd !== null && osd.showSound(kind, part);
+        return osd !== null && osd.showDevices(kind, from, picked);
     }
 
     function showExternal(value: var): bool {

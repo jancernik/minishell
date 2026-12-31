@@ -6,8 +6,8 @@ import QtQuick
 QtObject {
     property var levelRequests: []
     property var messageRequests: []
-    // Each as "kind part".
-    property var soundRequests: []
+    // Each as "kind from picked".
+    property var deviceRequests: []
     property var withheldKeys: []
     // Off when no monitor has a readout.
     property bool shows: true
@@ -15,7 +15,7 @@ QtObject {
     function reset(): void {
         levelRequests = [];
         messageRequests = [];
-        soundRequests = [];
+        deviceRequests = [];
         withheldKeys = [];
         shows = true;
     }
@@ -44,8 +44,8 @@ QtObject {
         return withheldKeys.includes(key);
     }
 
-    function showSound(kind: string, part: string, _monitorName = ""): bool {
-        soundRequests = soundRequests.concat([kind + " " + part]);
+    function showDevices(kind: string, from: string, picked: string, _monitorName = ""): bool {
+        deviceRequests = deviceRequests.concat([[kind, from, picked].join(" ")]);
         return shows;
     }
 }

@@ -32,8 +32,9 @@ Singleton {
         return backend ? backend.list(kind) : "[]";
     }
 
-    function choose(kind: string, name: string): bool {
-        return backend ? backend.choose(kind, name) : false;
+    // `quietly` leaves out the message once the change is confirmed.
+    function choose(kind: string, name: string, quietly = false): bool {
+        return backend ? backend.choose(kind, name, quietly) : false;
     }
 
     function cycle(kind: string): bool {

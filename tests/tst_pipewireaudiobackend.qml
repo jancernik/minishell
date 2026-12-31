@@ -63,11 +63,6 @@ TestCase {
         return result;
     }
 
-    // How many times the level, or the devices, of any direction were shown.
-    function shown(part) {
-        return OsdService.soundRequests.filter(request => request.endsWith(part)).length;
-    }
-
     function init() {
         Pipewire.ready = false;
         Pipewire.defaultAudioSink = null;
@@ -91,13 +86,13 @@ TestCase {
         fallback.audio.volume = 0.8;
         wait(350);
         fallback.audio.volume = 0.35;
-        compare(shown("level"), 0);
+        compare(OsdService.levelRequests.length, 0);
         fallback.ready = true;
         tryVerify(() => backend.sinkLevelReady, 1000);
-        compare(shown("level"), 0);
+        compare(OsdService.levelRequests.length, 0);
         fallback.audio.volume = 0.4;
-        compare(shown("level"), 1);
-        compare(shown("devices"), 1);
+        compare(OsdService.levelRequests.length, 1);
+        compare(OsdService.messageRequests.length, 1);
     }
 
     function test_volumeSyncDuringSlowInputBindingIsSilent() {
@@ -115,13 +110,13 @@ TestCase {
         fallback.audio.volume = 0.8;
         wait(350);
         fallback.audio.muted = true;
-        compare(shown("level"), 0);
+        compare(OsdService.levelRequests.length, 0);
         fallback.ready = true;
         tryVerify(() => backend.sourceLevelReady, 1000);
-        compare(shown("level"), 0);
+        compare(OsdService.levelRequests.length, 0);
         fallback.audio.muted = false;
-        compare(shown("level"), 1);
-        compare(shown("devices"), 1);
+        compare(OsdService.levelRequests.length, 1);
+        compare(OsdService.messageRequests.length, 1);
     }
 
     function test_losingTheDefaultWithoutAFallbackIsSilent() {
@@ -134,7 +129,7 @@ TestCase {
         Pipewire.defaultAudioSink = null;
         Pipewire.nodes.values = [];
         wait(150);
-        compare(shown("devices"), 0);
+        compare(OsdService.messageRequests.length, 0);
         compare(backend.lastSink, oldDevice.name);
     }
 
@@ -148,12 +143,14 @@ TestCase {
         verify(backend !== null);
         tryVerify(() => backend.sinkLevelReady, 1000);
         Pipewire.defaultAudioSink = fallback;
-        compare(shown("devices"), 1);
+        compare(OsdService.messageRequests.length, 1);
+        compare(OsdService.messageRequests[0].payload.text, "Laptop speakers");
         tryVerify(() => backend.sinkLevelReady, 1000);
         Pipewire.nodes.values = [fallback];
         fallback.audio.volume = 0.6;
-        compare(shown("devices"), 1);
-        compare(shown("level"), 1);
+        compare(OsdService.messageRequests.length, 1);
+        compare(OsdService.levelRequests.length, 1);
+        compare(OsdService.levelRequests[0].payload.value, 60);
     }
 
     function test_aLevelAtItsLimitShowsOnRequest() {
@@ -164,16 +161,18 @@ TestCase {
         Pipewire.ready = true;
         const backend = createTemporaryObject(backendComponent, scene);
         tryVerify(() => backend.sinkLevelReady, 1000);
-        compare(shown("level"), 0);
+        compare(OsdService.levelRequests.length, 0);
         verify(backend.showLimit("output"));
+        compare(OsdService.levelRequests[0].payload.value, 100);
         speakers.audio.volume = 0;
         OsdService.reset();
         verify(backend.showLimit("output"));
+        compare(OsdService.levelRequests[0].payload.value, 0);
         speakers.audio.volume = 0.5;
         OsdService.reset();
         verify(!backend.showLimit("output"));
         verify(!backend.showLimit("input"));
-        compare(shown("level"), 0);
+        compare(OsdService.levelRequests.length, 0);
     }
 
     function test_duplicateDeviceNamesStayDistinctWithoutVisiblePrefix() {
@@ -187,7 +186,9 @@ TestCase {
         const backend = createTemporaryObject(backendComponent, scene);
         verify(backend !== null);
         Pipewire.defaultAudioSink = second;
-        compare(shown("devices"), 1);
+        compare(OsdService.messageRequests.length, 1);
+        compare(OsdService.messageRequests[0].payload.text, "USB Speakers (2)");
+        compare(OsdService.messageRequests[0].payload.iconName, "speaker");
     }
 
     function test_mutePreservesDisplayedLevelAndZeroSelectsMuteIcon() {
@@ -204,10 +205,52 @@ TestCase {
         tryVerify(() => backend.sinkLevelReady && backend.sourceLevelReady, 1000);
 
         output.audio.muted = true;
+        const muted = OsdService.levelRequests[0].payload;
+        compare(muted.value, 0);
+        compare(muted.valueText, "55");
+        compare(muted.storedValue, 55);
+        compare(muted.muted, true);
+        compare(muted.audioSource, false);
+        compare(muted.iconName, "mute");
+
         output.audio.muted = false;
+        const unmuted = OsdService.levelRequests[1].payload;
+        compare(unmuted.value, 55);
+        compare(unmuted.valueText, "55");
+        compare(unmuted.iconName, "volume-medium");
+
         output.audio.volume = 0;
+        const zero = OsdService.levelRequests[2].payload;
+        compare(zero.value, 0);
+        compare(zero.valueText, "0");
+        compare(zero.iconName, "mute");
+
         input.audio.muted = true;
-        compare(OsdService.soundRequests, ["output level", "output level", "output level", "input level"]);
+        const mic = OsdService.levelRequests[3].payload;
+        compare(mic.value, 0);
+        compare(mic.valueText, "72");
+        compare(mic.storedValue, 72);
+        compare(mic.audioSource, true);
+        compare(mic.iconName, "mic-mute");
+    }
+
+    function test_aQuietChoiceShowsNoMessageAndLaterChangesDo() {
+        const first = node("first", true);
+        const second = node("second", true);
+        Pipewire.nodes.values = [first, second];
+        Pipewire.defaultAudioSink = first;
+        Pipewire.ready = true;
+        const backend = createTemporaryObject(backendComponent, scene);
+        verify(backend.choose("output", second.name, true));
+        Pipewire.defaultAudioSink = second;
+        compare(OsdService.messageRequests.length, 0);
+        verify(backend.choose("output", first.name));
+        Pipewire.defaultAudioSink = first;
+        compare(OsdService.messageRequests.length, 1);
+        verify(backend.choose("output", second.name, true));
+        tryCompare(backend, "quietSink", "", 2000);
+        Pipewire.defaultAudioSink = second;
+        compare(OsdService.messageRequests.length, 2);
     }
 
     function test_volumeDuringSettlingBecomesSilentBaseline() {
@@ -223,11 +266,12 @@ TestCase {
         Pipewire.defaultAudioSink = fallback;
         compare(backend.adjust("output", 5), false);
         fallback.audio.volume = 0.55;
-        compare(shown("level"), 0);
+        compare(OsdService.levelRequests.length, 0);
         tryVerify(() => backend.sinkLevelReady, 1000);
         compare(backend.sinkVolume, 0.55);
         fallback.audio.volume = 0.6;
-        compare(shown("level"), 1);
+        compare(OsdService.levelRequests.length, 1);
+        compare(OsdService.levelRequests[0].payload.value, 60);
     }
 
     function test_serverRestartDuringADisconnectKeepsTracking() {
@@ -248,15 +292,16 @@ TestCase {
         Pipewire.ready = false;
         Pipewire.defaultAudioSource = microphone;
         Pipewire.ready = true;
-        compare(shown("devices"), 0);
+        compare(OsdService.messageRequests.length, 0);
         Pipewire.defaultAudioSink = fallback;
         fallback.audio.volume = 0.7;
         compare(backend.lastSink, fallback.name);
-        compare(shown("devices"), 1);
-        compare(shown("level"), 0);
+        compare(OsdService.messageRequests.length, 1);
+        compare(OsdService.levelRequests.length, 0);
         tryVerify(() => backend.sinkLevelReady, 1000);
-        compare(shown("level"), 0);
-        compare(OsdService.soundRequests[0], "output devices");
+        compare(OsdService.levelRequests.length, 0);
+        compare(OsdService.messageRequests[0].payload.text, "FiiO BTR15");
+        compare(OsdService.messageRequests[0].payload.cycleGroup, "audio-output");
     }
 
     function test_outputReconnectWaitsForLateAudio() {
@@ -268,16 +313,17 @@ TestCase {
         const backend = createTemporaryObject(backendComponent, scene);
         verify(backend !== null);
         compare(backend.lastSink, oldDevice.name);
-        compare(shown("devices"), 0);
+        compare(OsdService.messageRequests.length, 0);
 
         Pipewire.defaultAudioSink = null;
-        compare(shown("devices"), 0);
+        compare(OsdService.messageRequests.length, 0);
         Pipewire.defaultAudioSink = fallback;
-        compare(shown("devices"), 0);
+        compare(OsdService.messageRequests.length, 0);
         fallback.audio = createTemporaryObject(audioComponent, testCase);
         Pipewire.nodes.values = [fallback];
-        tryVerify(() => shown("devices") === 1, 1000);
-        compare(OsdService.soundRequests[0], "output devices");
+        tryVerify(() => OsdService.messageRequests.length === 1, 1000);
+        compare(OsdService.messageRequests[0].payload.text, "Laptop speakers");
+        compare(OsdService.messageRequests[0].payload.cycleGroup, "audio-output");
         compare(backend.lastSink, fallback.name);
     }
 
@@ -294,8 +340,9 @@ TestCase {
         Pipewire.defaultAudioSource = null;
         Pipewire.defaultAudioSource = fallback;
         fallback.audio = createTemporaryObject(audioComponent, testCase);
-        tryVerify(() => shown("devices") === 1, 1000);
-        compare(OsdService.soundRequests[0], "input devices");
+        tryVerify(() => OsdService.messageRequests.length === 1, 1000);
+        compare(OsdService.messageRequests[0].payload.text, "Laptop microphone");
+        compare(OsdService.messageRequests[0].payload.cycleGroup, "audio-input");
     }
 
     function test_streamGroupsShareVolumeAndMute() {

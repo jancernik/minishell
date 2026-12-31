@@ -27,6 +27,9 @@ Item {
     property string lastSource: ""
     property var pendingSink: null
     property var pendingSource: null
+    // Name of a device chosen quietly, whose confirmation shows no message.
+    property string quietSink: ""
+    property string quietSource: ""
     property var levelSink: null
     property var levelSource: null
     property real sinkVolume: NaN
@@ -104,8 +107,16 @@ Item {
             if (node.ready && !root.sourceLevelReady && !sourceBaseline.running)
                 sourceBaseline.start();
         }
-        if (previous && previous !== node.name)
-            OsdService.showSound(kind, "devices");
+        const quiet = node.name === (output ? root.quietSink : root.quietSource);
+        if (previous && previous !== node.name && !quiet) {
+            const devices = output ? root.sinks : root.sources;
+            OsdService.showMessage({
+                key: AudioLogic.osdKey(output ? "output" : "input"),
+                cycleGroup: output ? "audio-output" : "audio-input",
+                text: AudioLogic.label(node, devices, root.sinks.concat(root.sources)),
+                iconName: output ? "speaker" : "mic"
+            });
+        }
     }
 
     function captureLevel(kind: string): void {
@@ -148,7 +159,24 @@ Item {
             root.sourceVolume = volume;
             root.sourceMuted = muted;
         }
-        OsdService.showSound(kind, "level");
+        root.showLevel(kind);
+    }
+
+    function showLevel(kind: string): void {
+        const output = kind === "output";
+        const audio = (output ? root.sink : root.source).audio;
+        const muted = audio.muted;
+        const percent = AudioLogic.percent(audio.volume);
+        OsdService.showLevel({
+            key: AudioLogic.osdKey(output ? "volume" : "microphone"),
+            label: output ? "Volume" : "Microphone",
+            iconName: AudioLogic.iconName(!output, muted, percent),
+            value: muted ? 0 : percent,
+            valueText: String(percent),
+            audioSource: !output,
+            muted,
+            storedValue: percent
+        });
     }
 
     // Shows a level that is at its limit. A key press that cannot change it
@@ -162,7 +190,7 @@ Item {
         const percent = AudioLogic.percent(volume);
         if (percent > 0 && percent < 100)
             return false;
-        OsdService.showSound(kind, "level");
+        root.showLevel(kind);
         return true;
     }
 
@@ -179,7 +207,7 @@ Item {
                 })));
     }
 
-    function choose(kind: string, name: string): bool {
+    function choose(kind: string, name: string, quietly = false): bool {
         if (!Pipewire.ready || (kind !== "output" && kind !== "input") || typeof name !== "string" || !name)
             return false;
         const output = kind === "output";
@@ -190,10 +218,12 @@ Item {
         if (output) {
             Pipewire.preferredDefaultAudioSink = node;
             root.pendingSink = node;
+            root.quietSink = quietly ? name : "";
             sinkPendingTimeout.restart();
         } else {
             Pipewire.preferredDefaultAudioSource = node;
             root.pendingSource = node;
+            root.quietSource = quietly ? name : "";
             sourcePendingTimeout.restart();
         }
         return true;
@@ -430,12 +460,18 @@ Item {
     Timer {
         id: sinkPendingTimeout
         interval: 1200
-        onTriggered: root.pendingSink = null
+        onTriggered: {
+            root.pendingSink = null;
+            root.quietSink = "";
+        }
     }
 
     Timer {
         id: sourcePendingTimeout
         interval: 1200
-        onTriggered: root.pendingSource = null
+        onTriggered: {
+            root.pendingSource = null;
+            root.quietSource = "";
+        }
     }
 }
