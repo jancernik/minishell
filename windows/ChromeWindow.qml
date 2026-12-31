@@ -38,7 +38,8 @@ LiquidSurface {
     // gone. Hyprland keeps showing a surface that came down from the overlay
     // layer meanwhile, so the bar stays out of view on its own.
     property bool barWithheld: false
-    // Set while the surface is above a fullscreen window for a web panel, without the bar.
+    // Set while the surface is above windows for a web panel, so the panel stays in view
+    // when a window turns fullscreen. The bar still goes.
     property bool panelLifted: false
     // Fraction of the bar and its edge corners moved above the screen.
     property real barSlide: 0
@@ -108,7 +109,7 @@ LiquidSurface {
     function syncBar(): void {
         if (root.barPeeking) {
             if (!root.barLifted) {
-                if (root.barCovered) {
+                if (root.barCovered && !root.panelLifted) {
                     root.placeBar(1);
                     root.remap();
                 }
@@ -128,32 +129,36 @@ LiquidSurface {
             root.slideBar(0);
             return;
         }
+        if (root.barCovered && root.panelLifted) {
+            root.slideBar(1);
+            return;
+        }
         if (root.barCovered) {
-            root.placeBar(root.barHidden || root.barWithheld || root.panelLifted ? 1 : 0);
+            root.placeBar(root.barHidden || root.barWithheld ? 1 : 0);
             return;
         }
         root.barWithheld = false;
         root.slideBar(root.barHidden ? 1 : 0);
     }
 
-    // Brings the surface above a fullscreen window while a web panel is on it. The
-    // panel then hangs from the screen's edge.
+    // Brings the surface above windows while a web panel is on it. Over a fullscreen
+    // window the panel hangs from the screen's edge.
     function syncPanel(): void {
         // A surface that is mapped anew has no size at first, and its panels close for that
         // moment while they stay open.
         const up = webDrawers.open || webDrawers.presented;
-        if (up && root.barCovered) {
-            if (root.panelLifted || root.barLifted)
-                return;
-            root.panelLifted = true;
-            root.placeBar(1);
-            root.remap();
+        if (up === root.panelLifted)
+            return;
+        root.panelLifted = up;
+        if (up) {
+            if (root.barCovered && !root.barLifted) {
+                root.placeBar(1);
+                root.remap();
+            }
             return;
         }
-        if (!root.panelLifted || up)
-            return;
-        root.barWithheld = root.barCovered;
-        root.panelLifted = false;
+        if (!root.barLifted)
+            root.barWithheld = root.barCovered;
         root.syncBar();
     }
 
@@ -165,9 +170,6 @@ LiquidSurface {
     }
     onBarHiddenChanged: root.syncBar()
     onBarCoveredChanged: {
-        // A window that turns fullscreen while a panel is open hides that panel.
-        if (root.barCovered && webDrawers.open && !root.panelLifted)
-            WebPanels.hide();
         root.syncBar();
         root.syncPanel();
     }
@@ -192,8 +194,6 @@ LiquidSurface {
         onFinished: {
             if (!root.barLifted || root.barPeeking || root.barSlide < 1)
                 return;
-            // A panel that opened meanwhile keeps the surface where it is.
-            root.panelLifted = root.barCovered && (webDrawers.open || webDrawers.presented);
             root.barWithheld = root.barCovered && !root.panelLifted;
             root.barLifted = false;
         }
@@ -410,10 +410,12 @@ LiquidSurface {
         // Below the bar's drawers, which are at 100 and above.
         z: 50
         monitorName: root.monitorName
-        barEdge: root.contactY > 0 && root.barShown ? root.contactY : 0
+        barEdge: root.contactY > 0 ? Math.max(0, root.barSlideOffset + root.barHeight) : 0
+        barMoving: barSlideAnimation.running
         layer.enabled: false
         layer.effect: LiquidBarMask {
-            shapes: root.webOccluders
+            // The bar comes first, for the joins of what hangs from it.
+            shapes: root.barShown ? [bar, ...root.webOccluders] : root.webOccluders
             sceneSize: Qt.vector2d(root.width, root.height)
             screenRadii: Qt.vector4d(ScreenShape.radius, ScreenShape.radius, ScreenShape.radius, ScreenShape.radius)
             screenBleed: ScreenShape.fieldBleed

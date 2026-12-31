@@ -314,6 +314,37 @@ TestCase {
         expectNear(container.currentRect.y + container.currentRect.height, bottom, 0.01, "bottom");
     }
 
+    function test_aCarriedPanelGoesWithItsLine() {
+        const container = createTemporaryObject(containerComponent, scene, {
+            contactLine: 30,
+            duration: 120
+        });
+        container.open = true;
+        tryCompare(container, "phase", Liquid.LiquidContainer.Phase.Open);
+        container.carried = true;
+        for (const line of [24, 11, 0]) {
+            container.contactLine = line;
+            container.targetRect = Qt.rect(20, line, 100, 80);
+            compare(container.phase, Liquid.LiquidContainer.Phase.Open);
+            compare(container.currentRect, Qt.rect(20, line, 100, 80));
+        }
+    }
+
+    function test_aCarriedPanelStillOpens() {
+        const container = createTemporaryObject(containerComponent, scene, {
+            contactLine: 30,
+            duration: 120,
+            carried: true
+        });
+        container.open = true;
+        tryCompare(container, "phase", Liquid.LiquidContainer.Phase.Opening);
+        container.contactLine = 10;
+        container.targetRect = Qt.rect(20, 10, 100, 80);
+        compare(container.currentRect.y, 10);
+        tryCompare(container, "phase", Liquid.LiquidContainer.Phase.Open);
+        compare(container.currentRect, Qt.rect(20, 10, 100, 80));
+    }
+
     function test_rapidReopenEmitsOnlyCompletedSignals() {
         const container = createTemporaryObject(containerComponent, scene, {
             duration: 90

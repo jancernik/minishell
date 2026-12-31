@@ -133,6 +133,7 @@ Use the slide only when the views have an order the user can see. Without one, c
 - Secondary actions sit in the row, behind a chevron that shows on hover and opens the row. At most one row in a list is open.
 - Every pointer action has a keyboard path, with the shared focus ring.
 - One web panel is open at a time, and it gives way to any other panel on its monitor, as they give way to it. Passive messages, such as popups and the volume, lie on top and close nothing.
+- A panel that hangs from the bar moves with it when the bar comes or goes, and keeps its content's size.
 - A shortcut that opens a web panel shows it only while held, when held for longer than a tap.
 - When a panel moves to another monitor, it opens there at once while the old one still closes.
 - Opening a panel never starts expensive work such as a Bluetooth or Wi-Fi scan.

@@ -43,7 +43,8 @@ LiquidDrawerGroup {
     offset: {
         if (root.edge === LiquidDrawer.Edge.Top || root.edge === LiquidDrawer.Edge.Bottom)
             return 0;
-        return root.contactY + Math.round((root.sceneHeight - root.contactY - root.resolvedContentHeight) / 2);
+        const room = root.sceneHeight - root.contactY - root.resolvedContentHeight;
+        return root.contactY + Math.max(0, Math.round(room / 2));
     }
     contentTransition: LiquidDrawerGroup.ContentTransition.Fade
     wantsKeyboardFocus: true
@@ -70,6 +71,7 @@ LiquidDrawerGroup {
 
         WebPane {
             drawer: root
+            reservedEdge: root.liquidSurface?.contactY ?? 0
         }
     }
 }

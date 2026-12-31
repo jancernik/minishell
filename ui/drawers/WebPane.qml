@@ -14,6 +14,8 @@ LiquidDrawerPane {
 
     required property string modelData
     required property LiquidDrawerGroup drawer
+    // Where the bar ends at rest.
+    required property real reservedEdge
     // The drawer is open here with this panel.
     readonly property bool shown: (root.drawer?.open ?? false) && root.drawer.activePaneId === root.paneId
     readonly property var page: WebPanels.pages.find(page => page.name === root.modelData) ?? null
@@ -31,7 +33,11 @@ LiquidDrawerPane {
         const drawer = root.drawer;
         if (!root.placed)
             return Qt.size(drawer?.fallbackContentWidth ?? 0, drawer?.fallbackContentHeight ?? 0);
-        const size = WebPanelLogic.panelSize(root.settings, drawer.sceneWidth, drawer.sceneHeight, drawer.contactY);
+        // The page keeps its size while the bar comes and goes. Only a panel that fills
+        // the screen takes the bar's room, and gives it back once the bar is there.
+        const fills = root.settings.height === 100 && drawer.contactY < root.reservedEdge;
+        const inset = fills ? 0 : root.reservedEdge;
+        const size = WebPanelLogic.panelSize(root.settings, drawer.sceneWidth, drawer.sceneHeight, inset);
         return Qt.size(size.width, size.height);
     }
     readonly property size pageSize: {

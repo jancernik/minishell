@@ -11,6 +11,7 @@ LiquidShapeGroup {
 
     required property string monitorName
     required property real barEdge
+    required property bool barMoving
     readonly property bool open: WebPanels.current !== "" && WebPanels.monitor === root.monitorName
     readonly property var drawers: root.children.filter(child => child.isLiquidContainer === true)
     // Open, or still closing.
@@ -28,6 +29,7 @@ LiquidShapeGroup {
         WebDrawer {
             monitorName: root.monitorName
             barEdge: root.barEdge
+            carried: root.barMoving
         }
     }
 }

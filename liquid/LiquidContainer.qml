@@ -70,6 +70,8 @@ LiquidShape {
     property bool followImplicitSize: false
     // Small, rapid size changes move the frame without its own easing.
     property bool followsContentSteps: false
+    // Set while the attached line moves on its own. The panel then goes with it.
+    property bool carried: false
 
     // Pace of the panel springs, as PanelMotion.nominalDuration. 0 disables motion.
     property int duration: Theme.liquidMotionDuration
@@ -317,6 +319,15 @@ LiquidShape {
             root.trackContent();
             return;
         }
+        if (root.carried) {
+            root.trackContent();
+            if (root.phase === Phase.Open)
+                root.rest(true);
+            else if (root.phase !== Phase.Closing && root.effectiveOpen)
+                root.moveTo(root.targetRect, true);
+            root.publishMotion();
+            return;
+        }
         root.holdContent();
         if (root.phase === Phase.Closing || !root.effectiveOpen)
             return;
@@ -436,6 +447,10 @@ LiquidShape {
     }
     onTargetRectChanged: root.retarget()
     onContactLineChanged: root.retarget()
+    on_BleedChanged: {
+        if (root.carried)
+            root.publishMotion();
+    }
     onClosedRectChanged: {
         if (phase === LiquidContainer.Phase.Closed)
             root.rest(false);

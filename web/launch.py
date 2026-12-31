@@ -131,7 +131,7 @@ def filter_bus(profile):
         "--talk=org.freedesktop.ScreenSaver",
         "--talk=ca.desrt.dconf",
         "--talk=org.gtk.vfs.*",
-        "--own=org.mpris.MediaPlayer2.chromium.*",
+        "--own=org.mpris.MediaPlayer2.*",
         f"--call={PORTAL}.Desktop={PORTAL}.Settings.*",
         f"--call={PORTAL}.Desktop={PORTAL}.ScreenCast.*",
         f"--call={PORTAL}.Desktop={PORTAL}.Camera.*",
