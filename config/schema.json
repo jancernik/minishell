@@ -1291,7 +1291,7 @@
           "default": "chromium",
           "minLength": 1,
           "title": "Browser",
-          "description": "The command of the browser that shows the pages. It has to be based on Chromium. Google Chrome works without the fixes for single sites, and keeps links to other sites in the panel.",
+          "description": "The command of the browser that shows the pages. It has to be based on Chromium. Google Chrome works without the fixes for single sites. Google Chrome and Brave keep links to other sites in the panel.",
           "x-ui": {
             "page": "web",
             "section": "browser",
@@ -1383,7 +1383,8 @@
                 "title": "Profile",
                 "description": "Panels with the same profile share their logins and one browser. Empty gives the panel a profile of its own.",
                 "x-ui": {
-                  "order": 50
+                  "order": 50,
+                  "defaultsToName": true
                 }
               }
             }

@@ -278,6 +278,40 @@ TestCase {
         compare(ConfigLogic.withEntry(values, panels, "side", {}), null);
     }
 
+    function test_entriesAreRenamed() {
+        const panels = ConfigLogic.parseSchema(readSchema(), false).collections[0];
+        const values = {
+            web: {
+                browser: "chromium",
+                panels: {
+                    chat: {
+                        url: "https://chat.example",
+                        width: 40
+                    },
+                    side: {
+                        url: "https://side.example",
+                        profile: "work"
+                    }
+                }
+            }
+        };
+        const renamed = ConfigLogic.withRenamedEntry(values, panels, "chat", "talk");
+        compare(Object.keys(renamed.web.panels), ["talk", "side"]);
+        compare(renamed.web.panels.talk, {
+            url: "https://chat.example",
+            width: 40,
+            profile: "chat"
+        });
+        compare(renamed.web.browser, "chromium");
+        compare(ConfigLogic.entryNames(values, panels), ["chat", "side"]);
+        const other = ConfigLogic.withRenamedEntry(values, panels, "side", "low");
+        compare(other.web.panels.low.profile, "work");
+        compare(ConfigLogic.withRenamedEntry(values, panels, "chat", "side"), null);
+        compare(ConfigLogic.withRenamedEntry(values, panels, "chat", "chat"), null);
+        compare(ConfigLogic.withRenamedEntry(values, panels, "chat", "two words"), null);
+        compare(ConfigLogic.withRenamedEntry(values, panels, "nothing", "talk"), null);
+    }
+
     function test_entrySettingsAreFoundByPath() {
         const schema = ConfigLogic.parseSchema(readSchema(), false);
         const setting = ConfigLogic.entrySettingAt(schema.collections, "web.panels.chat.width");

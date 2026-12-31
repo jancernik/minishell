@@ -200,6 +200,24 @@ function withEntry(values, collection, name, fields) {
     return overrideProblems(next, [], [collection]).length === 0 ? next : null;
 }
 
+// `values` with the entry `from` of `collection` called `to`, in its old place, or null
+// when that name does not fit. A field that is empty for the entry's name keeps the old one.
+function withRenamedEntry(values, collection, from, to) {
+    const names = entryNames(values, collection);
+    if (!safeKey.test(to) || !names.includes(from) || lookup(values, `${collection.path}.${to}`).found)
+        return null;
+    const entry = clone(lookup(values, `${collection.path}.${from}`).value);
+    for (const field of collection.fields)
+        if (field.defaultsToName && !entry[field.key])
+            entry[field.key] = from;
+    const next = clone(values);
+    const entries = {};
+    for (const [name, table] of Object.entries(lookup(values, collection.path).value))
+        entries[name === from ? to : name] = name === from ? entry : clone(table);
+    assign(next, collection.path, entries);
+    return next;
+}
+
 // Text the user typed for `setting`, tidied. An address may leave out how to reach it,
 // and one in the local network is taken to be without encryption.
 function completedText(setting, text) {
@@ -450,6 +468,7 @@ function collectSettings(properties, prefix, categoryId, output, map, collection
             card: ui.card ?? "",
             group: ui.group ?? "",
             keywords: ui.keywords ?? "",
+            defaultsToName: ui.defaultsToName === true,
             dependsOn: dependsOn,
             order: ui.order === undefined ? 0 : Number(ui.order),
             control: inferControl(specification, ui),

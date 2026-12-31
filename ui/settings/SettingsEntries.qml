@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Layouts
 import Quickshell
 import qs.services
 import qs.theme
@@ -17,6 +18,16 @@ Column {
     property UiTokens tokens: UiPalette
     readonly property var collection: section.collection
     readonly property var required: root.collection.fields.filter(field => field.required)
+
+    // The entry that was just renamed, whose row stays open.
+    property string renamed: ""
+
+    // Why an entry cannot be called `name`, or empty.
+    function nameProblem(name: string): string {
+        if (name !== "" && !ConfigLogic.safeKey.test(name))
+            return "Letters, digits, - and _, starting with a letter";
+        return Config.entryNames(root.collection).includes(name) ? "This name is taken" : "";
+    }
 
     spacing: 8
 
@@ -72,6 +83,12 @@ Column {
                 detail: root.required.map(field => Config.value(`${entry.path}.${field.key}`, "")).join(" ")
                 trailing: root.collection.entryDetail.replace("{name}", entry.modelData)
                 onOpenChanged: confirm.clear()
+                Component.onCompleted: {
+                    if (root.renamed !== entry.modelData)
+                        return;
+                    root.renamed = "";
+                    openRows.enter(entry);
+                }
                 Component.onDestruction: {
                     if (openRows.current === entry)
                         openRows.clear();
@@ -80,6 +97,39 @@ Column {
                 UiConfirm {
                     id: confirm
                     held: remove.hovered || remove.visualFocus
+                }
+
+                UiControlRow {
+                    width: parent?.width ?? 0
+                    tokens: root.tokens
+                    title: "Name"
+                    controlWidth: 220
+                    enabled: Config.canEdit
+                    errorText: entryName.errorText
+
+                    UiField {
+                        id: entryName
+
+                        Layout.fillWidth: true
+                        tokens: root.tokens
+                        text: entry.modelData
+                        messageVisible: false
+                        Accessible.name: "Name"
+                        onTextEdited: errorText = ""
+                        // Text that does not fit stays, so it can be put right.
+                        onEditingFinished: {
+                            const next = text.trim();
+                            if (next === "" || next === entry.modelData) {
+                                text = entry.modelData;
+                                return;
+                            }
+                            errorText = root.nameProblem(next);
+                            if (errorText !== "")
+                                return;
+                            root.renamed = next;
+                            Config.renameEntry(root.collection, entry.modelData, next);
+                        }
+                    }
                 }
 
                 Repeater {
@@ -155,17 +205,10 @@ Column {
             UiField {
                 id: name
 
-                readonly property string typed: name.text.trim()
-                readonly property bool taken: Config.entryNames(root.collection).includes(name.typed)
-
                 width: parent.width
                 tokens: root.tokens
                 placeholderText: "Name"
-                errorText: {
-                    if (name.typed !== "" && !ConfigLogic.safeKey.test(name.typed))
-                        return "Letters, digits, - and _, starting with a letter";
-                    return name.taken ? "This name is taken" : "";
-                }
+                errorText: root.nameProblem(name.text.trim())
                 Accessible.name: "Name"
                 onAccepted: addition.add()
             }

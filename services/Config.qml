@@ -141,6 +141,14 @@ Singleton {
         return true;
     }
 
+    function renameEntry(collection: var, from: string, to: string): bool {
+        const next = root.canEdit ? ConfigLogic.withRenamedEntry(root.overrides, collection, from, to) : null;
+        if (next === null)
+            return false;
+        root.applyOverrides(next);
+        return true;
+    }
+
     function removeEntry(collection: var, name: string): void {
         if (!root.canEdit)
             return;
