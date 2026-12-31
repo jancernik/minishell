@@ -258,6 +258,13 @@ LiquidSurface {
         }
     }
 
+    // Above the painted surfaces and below what the panels show.
+    SpecialPanelEdge {
+        z: -999
+        visible: root.barShown && Theme.barSolid && !root.barCovered && progress > 0
+        monitorName: root.monitorName
+    }
+
     // The corner strips are windows of their own and can appear later than the
     // bar, so the bar brings its own corners.
     Repeater {

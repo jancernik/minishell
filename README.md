@@ -144,6 +144,25 @@ end
 hl.bind("SUPER + 1", go_or_show("1"))
 ```
 
+### Apps that hang from the bar
+
+A window on a special workspace can look like one of the shell's panels: it stays an ordinary window that Hyprland moves, and the shell adds the curves where it meets the bar. Give the window the tag `minishell-panel`, a border in the surface color and no gap at the top. The border and the window's rounding together should make up `liquid.surfaceRadius`:
+
+```lua
+hl.window_rule({
+  match = { class = "^(chat)$" },
+  workspace = "special:chat silent",
+  tag = "+minishell-panel",
+  border_size = 14,
+  border_color = "rgb(000000) rgb(000000)",
+  rounding = 10,
+})
+hl.workspace_rule({ workspace = "special:chat", gaps_in = 0, gaps_out = { top = 0, right = 320, bottom = 70, left = 320 } })
+-- It comes from behind the bar and goes back there.
+hl.animation({ leaf = "specialWorkspaceIn", enabled = true, speed = 2.6, bezier = "default", style = "slide top" })
+hl.animation({ leaf = "specialWorkspaceOut", enabled = true, speed = 2.6, bezier = "default", style = "slide bottom" })
+```
+
 ## Appearance
 
 `[palette]` is the single place to change shell colors. Its default liquid surface is black; it stays a solid field even when inner rows use gradients. `[palette.wash]` has editable rest, hover, and selected start/end colors. `gradientEnabled = false` uses each state's start color as a plain fill. Washes are drawn by `ui/components/UiGradientFill.qml`, a dithered gradient shader, because Qt's own gradients show bands between the few levels a dark wash spans. Changes propagate live through `theme/UiPalette.qml` to the bar, liquid field, and reusable controls in `ui/components/`. The settings editor intentionally retains its fixed neutral colors so an unreadable palette can be repaired. Modal backdrop opacity and geometry remain under `[liquid]`. The single `ui.radius` setting sizes inner control corners, including buttons, fields, list rows, cards, and menus. Icon tiles and larger cards derive their corners from it; it does not change the liquid surface radius. Buttons have a 34 px visual shape within a 44 px target. Keyboard focus draws a shared outer ring that extends 4 px beyond each control; leave at least 6 px clearance and mind clipped containers (see `ui/components/UiFocusRing.qml`).

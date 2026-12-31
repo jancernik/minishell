@@ -59,6 +59,10 @@ Qt Quick redraws a whole window whenever anything in it changes, and the chrome 
 
 `SoundPicker` keeps the sound device stepped to while a key is held, and `AudioService` hears of it when the key is let go. `OsdDrawer` holds one `DeviceSwitcher` pane per direction of sound beside its snapshot panes. The pane is live, has no input region like the other readouts, and has no timer of its own to close: it leaves once the key is let go and the mark has reached the picked device.
 
+## Apps that hang from the bar
+
+Hyprland owns such a window completely: its place, its motion and its border, which looks like the panel's edge. It works without the shell. `HyprlandLogic.specialPanels()` finds the tagged windows of the open special workspaces, and `SpecialPanelEdge` draws the curves beside them and fills their upper corners on the chrome surface. The curves are drawn as paths, because the liquid field paints solid shapes that would cover the window. Hyprland fades a special workspace while it slides, and no setting turns that off.
+
 ## Monitors
 
 Each `Variants` delegate is created for one screen, and its surfaces keep that screen's name as `monitorName`. `LiquidRegistry` routes requests by it. When a monitor goes away, Qt moves its windows onto another screen until Quickshell destroys them; routing by the window's current screen would then send that screen's requests to the dying surfaces. `tests/run-live.py --hotplug` adds, removes and flaps a headless output to check this.

@@ -128,6 +128,38 @@ function specialMonitors(state) {
     return special.map(monitor => monitor.name ?? "");
 }
 
+// The tag of a window that hangs from the bar as a panel, with a border that
+// touches the bar.
+const panelTag = "minishell-panel";
+
+// The panels of the open special workspaces, as { monitor, x, y, width } in
+// layout pixels of their monitor. `y` is the bar's lower edge, and the sides
+// include the border. `state` is as for coverage().
+function specialPanels(state) {
+    const panels = [];
+    for (const monitor of state?.monitors ?? []) {
+        const name = monitor?.specialWorkspace?.name;
+        const windows = (state?.clients ?? []).filter(client => {
+            const placed = client?.mapped !== false && client?.hidden !== true && client?.at && client?.size;
+            const tagged = (client?.tags ?? []).some(tag => tag.replace(/\*$/, "") === panelTag);
+            return name && placed && tagged && !client.fullscreen && client.workspace?.name === name;
+        });
+        if (windows.length === 0)
+            continue;
+        const top = usableArea(monitor).y;
+        const border = Math.max(0, Math.min(...windows.map(client => client.at[1])) - top);
+        const left = Math.min(...windows.map(client => client.at[0])) - border;
+        const right = Math.max(...windows.map(client => client.at[0] + client.size[0])) + border;
+        panels.push({
+            monitor: monitor.name ?? "",
+            x: left - monitor.x,
+            y: top - monitor.y,
+            width: right - left
+        });
+    }
+    return panels;
+}
+
 // Lua that turns the workspace animations off, and Lua that sets them as they
 // are now, as { off, restore }. `answer` is that of `hyprctl -j animations`, and
 // `options` are as for windowStyle(), as one of them turns every animation off.
