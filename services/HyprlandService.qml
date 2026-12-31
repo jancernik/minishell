@@ -25,12 +25,14 @@ Singleton {
     property var coveredMonitors: ({})
     // Ids of the workspaces that hold a window.
     property var occupiedWorkspaces: []
+    // Names of the monitors that show a workspace without a number.
+    property var unnumberedMonitors: []
     // The windows on ordinary workspaces, as HyprlandLogic.windows() gives them.
     property var windows: []
-    // How Hyprland draws windows, as HyprlandLogic.windowStyle() gives it, and how
-    // it animates workspaces. Read by refreshStyle().
+    // How Hyprland draws windows and animates workspaces, as windowStyle() and
+    // workspaceAnimation() of HyprlandLogic give it. Read by refreshStyle().
     property var windowStyle: HyprlandLogic.windowStyle([])
-    property string workspaceAnimation: ""
+    property var workspaceAnimation: null
     // The key of the workspace on screen was pressed, or any workspace key while
     // they are taken. `number` is the key's.
     signal workspaceKeyPressed(int number)
@@ -274,11 +276,13 @@ Singleton {
     function updateCoverage(text: string): void {
         let covered = null;
         let occupied = [];
+        let unnumbered = [];
         let windows = [];
         try {
             const state = JSON.parse(text);
             covered = HyprlandLogic.coverage(state);
             occupied = HyprlandLogic.occupied(state);
+            unnumbered = HyprlandLogic.unnumberedMonitors(state);
             windows = HyprlandLogic.windows(state);
         } catch (error) {
             return;
@@ -287,6 +291,8 @@ Singleton {
             return;
         if (!Lists.same(root.occupiedWorkspaces, occupied))
             root.occupiedWorkspaces = occupied;
+        if (!Lists.same(root.unnumberedMonitors, unnumbered))
+            root.unnumberedMonitors = unnumbered;
         if (JSON.stringify(root.windows) !== JSON.stringify(windows))
             root.windows = windows;
         const names = new Set(Object.keys(covered).concat(Object.keys(root.coveredMonitors)));
@@ -305,6 +311,7 @@ Singleton {
     // the change itself. Needs `workspaceAnimation`.
     function switchInstantly(workspaceId: int): void {
         const code = HyprlandLogic.instantSwitch(workspaceId, root.workspaceAnimation);
+        animationOff.restart();
         Quickshell.execDetached(["hyprctl", "eval", code]);
     }
 
@@ -321,13 +328,21 @@ Singleton {
     function updateStyle(text: string): void {
         try {
             const style = JSON.parse(text);
-            root.workspaceAnimation = HyprlandLogic.workspaceAnimation(style.animations);
+            if (!animationOff.running)
+                root.workspaceAnimation = HyprlandLogic.workspaceAnimation(style.animations);
             const windowStyle = HyprlandLogic.windowStyle(style.options);
             if (JSON.stringify(windowStyle) !== JSON.stringify(root.windowStyle))
                 root.windowStyle = windowStyle;
         } catch (error) {
-            root.workspaceAnimation = "";
+            root.workspaceAnimation = null;
         }
+    }
+
+    // Hyprland's workspace animation is off for a moment after an instant switch.
+    // An answer from then says nothing about it.
+    Timer {
+        id: animationOff
+        interval: 200
     }
 
     // Tells the key bindings through a variable they read. A binding takes the

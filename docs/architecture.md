@@ -25,6 +25,8 @@ The chrome surface covers the whole screen on the layer-shell `top` layer, reser
 
 The bar's height is reserved by a separate one-pixel strut on the `bottom` layer. Its surface size never changes, so adjusting the bar height moves the reservation without resizing a layer surface. The painted bar is rounded to whole display pixels, so its edge stays sharp at fractional scales.
 
+A workspace chosen in the workspace preview grows across the chrome surface from its picture, in `workspaceStage`: above the panels, below the bar, and over the area windows can use. Hyprland switches underneath without its own animation, which `HyprlandService.switchInstantly()` turns off for that one switch. The Lua code that turns it off also sets a timer inside Hyprland that restores it, so a shell that ends in between leaves nothing behind.
+
 The corner strips use the `overlay` layer, reserve no space, and have empty input regions. Hyprland therefore keeps them above ordinary fullscreen windows while pointer input passes through them. They can appear later than the bar, so the chrome surface paints the two top corners as well.
 
 Each surface sets a stable namespace for window rules: `minishell-chrome` for the chrome surface, `minishell-osd` for the passive overlay, `minishell-notifications` for critical notifications over a fullscreen window, `minishell-modal` for the modal overlay, `minishell-bar-strut` for the strut, and `minishell-screen-corner` for the corner strips. The shell blurs the modal backdrop itself, so a Hyprland layer blur rule on `minishell-modal` is not needed; its blur cannot fade out. The modal overlays are unmapped when idle, unless `backdropBlur` is on with the Vulkan backend.

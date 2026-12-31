@@ -96,7 +96,7 @@ LiquidDrawerGroup {
 
     Shortcut {
         sequence: "Escape"
-        enabled: root.presented
+        enabled: root.open
         onActivated: root.hide()
     }
 

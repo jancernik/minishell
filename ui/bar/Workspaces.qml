@@ -24,6 +24,9 @@ Item {
         return Math.max(0, Math.min(Theme.workspacesPerMonitor - 1, offset));
     }
     readonly property int workspaceCount: Theme.workspacesPerMonitor
+    // A workspace without a number is on screen, and the dot of the last one with
+    // a number still shows as active.
+    readonly property bool away: HyprlandService.unnumberedMonitors.includes(screen?.name ?? "")
 
     readonly property int normalSlotWidth: Theme.workspaceDotSize + 2 * Theme.workspaceGap
     readonly property int activeSlotWidth: Theme.workspaceActiveWidth + 2 * Theme.workspaceGap
@@ -174,7 +177,7 @@ Item {
             cursorShape: Qt.PointingHandCursor
 
             onClicked: mouse => {
-                if (active)
+                if (active && !root.away)
                     root.currentActivated(mouse.source !== Qt.MouseEventNotSynthesized);
                 else
                     HyprlandService.focusWorkspace(workspaceId);

@@ -181,28 +181,141 @@ TestCase {
     }
 
     function test_workspaceAnimationIsWrittenAsItIsSet() {
-        compare(HyprlandLogic.workspaceAnimation(animations()), 'hl.animation({ leaf = "workspaces", enabled = true, speed = 3, bezier = "easeInOutCubic", style = "slidevert" })');
+        compare(HyprlandLogic.workspaceAnimation(animations()), {
+            off: 'hl.animation({ leaf = "workspaces", enabled = false })',
+            restore: 'hl.animation({ leaf = "workspaces", enabled = true, speed = 3, bezier = "easeInOutCubic", style = "slidevert" })'
+        });
     }
 
-    function test_animationThatCannotBeRestoredIsLeftAlone() {
-        compare(HyprlandLogic.workspaceAnimation(animations({
-            enabled: false
-        })), "");
-        compare(HyprlandLogic.workspaceAnimation(animations({
+    function test_sidesSetOnTheirOwnAreTurnedOffToo() {
+        const answer = animations();
+        const side = (name, extra) => Object.assign({}, answer[0].find(entry => entry.name === "workspaces"), {
+                name
+            }, extra);
+        answer[0].push(side("workspacesIn", {
+            speed: 5
+        }), side("workspacesOut", {
             overridden: false
-        })), "");
-        compare(HyprlandLogic.workspaceAnimation(animations({
-            style: 'slide" }) os.exit()'
-        })), "");
-        compare(HyprlandLogic.workspaceAnimation(null), "");
+        }));
+        const animation = HyprlandLogic.workspaceAnimation(answer);
+        verify(animation.off.includes('leaf = "workspacesIn", enabled = false'));
+        verify(animation.restore.includes('leaf = "workspacesIn", enabled = true, speed = 5'));
+        verify(!animation.off.includes("workspacesOut"));
+    }
+
+    function test_animationThatCannotBeRestoredIsLeftAlone_data() {
+        return [
+            {
+                tag: "off",
+                change: {
+                    enabled: false
+                }
+            },
+            {
+                tag: "inherited",
+                change: {
+                    overridden: false
+                }
+            },
+            {
+                tag: "style",
+                change: {
+                    style: 'slide" }) os.exit()'
+                }
+            },
+            {
+                tag: "curve",
+                change: {
+                    bezier: "spring:easy"
+                }
+            },
+            {
+                tag: "speed",
+                change: {
+                    speed: 0
+                }
+            }
+        ];
+    }
+
+    function test_animationThatCannotBeRestoredIsLeftAlone(data) {
+        compare(HyprlandLogic.workspaceAnimation(animations(data.change)), null);
+    }
+
+    function test_unknownAnimationIsLeftAlone() {
+        compare(HyprlandLogic.workspaceAnimation(null), null);
     }
 
     function test_instantSwitchGivesTheAnimationBackLater() {
-        const code = HyprlandLogic.instantSwitch(4, "RESTORE");
-        const off = code.indexOf("enabled = false");
-        const focus = code.indexOf("workspace = 4");
-        const restore = code.indexOf("hl.timer(function() RESTORE end");
-        verify(off >= 0 && off < focus && focus < restore);
+        const code = HyprlandLogic.instantSwitch(4, {
+            off: "OFF",
+            restore: "RESTORE"
+        });
+        compare(code, 'OFF hl.dispatch(hl.dsp.focus({ workspace = 4 })) hl.timer(function() RESTORE end, { timeout = 60, type = "oneshot" })');
+    }
+
+    function test_monitorOnANamedWorkspaceIsUnnumbered() {
+        const on = (name, id) => ({
+                    name,
+                    activeWorkspace: {
+                        id
+                    }
+                });
+        compare(HyprlandLogic.unnumberedMonitors({
+            monitors: [on("A", 3), on("B", -1337), on("C", undefined)]
+        }), ["B", "C"]);
+        compare(HyprlandLogic.unnumberedMonitors(null), []);
+    }
+
+    function test_windowsAreMeasuredFromEveryReservedEdge() {
+        const windows = HyprlandLogic.windows({
+            clients: [placed("0xa", 2, [1100, 300], [450, 450])],
+            monitors: [screen({
+                    y: 100,
+                    reserved: [100, 100, 100, 100]
+                })]
+        });
+        compare([windows[0].x, windows[0].y], [0, 100 / 900]);
+        compare([windows[0].width, windows[0].height], [0.25, 0.5]);
+    }
+
+    function test_unmappedAndHiddenWindowsAreLeftOut() {
+        const at = [1000, 100];
+        const size = [100, 100];
+        const windows = HyprlandLogic.windows({
+            clients: [placed("a", 1, at, size, {
+                    mapped: false
+                }), placed("b", 1, at, size, {
+                    hidden: true
+                }), placed("c", 1, at, size)],
+            monitors: [screen()]
+        });
+        compare(windows.map(window => window.address), ["c"]);
+    }
+
+    function test_maximizedWindowIsAboveFloatingOnes() {
+        const at = [1000, 100];
+        const size = [100, 100];
+        const windows = HyprlandLogic.windows({
+            clients: [placed("max", 1, at, size, {
+                    fullscreen: 1,
+                    focusHistoryID: 3
+                }), placed("float", 1, at, size, {
+                    floating: true
+                }), placed("tile", 1, at, size)],
+            monitors: [screen()]
+        });
+        compare(windows.map(window => window.address), ["tile", "float", "max"]);
+        verify(!windows[2].fullscreen);
+    }
+
+    // windowStyle() reads its values by these names.
+    function test_everyStyleOptionIsRead() {
+        const names = HyprlandLogic.styleOptions;
+        for (const name of ["rounding", "blur:enabled", "blur:size", "blur:passes", "blur:contrast"])
+            verify(names.includes("decoration:" + name), name);
+        for (const name of ["border_size", "col.active_border", "col.inactive_border"])
+            verify(names.includes("general:" + name), name);
     }
 
     function test_onlyWorkspaceKeysOfThisShellAreRead() {
@@ -243,7 +356,7 @@ TestCase {
     }
 
     function test_windowStyleWithoutBlurOrAnswers() {
-        const off = HyprlandLogic.windowStyle([option("decoration:blur:enabled", "bool", false), option("decoration:blur:size", "int", 5), option("decoration:blur:passes", "int", 3)]);
+        const off = HyprlandLogic.windowStyle([option("decoration:blur:enabled", "bool", false), option("decoration:blur:size", "int", 5), option("decoration:blur:contrast", "float", 0.5)]);
         compare(off.blur, 0);
         compare(off.contrast, 1);
         const none = HyprlandLogic.windowStyle(null);

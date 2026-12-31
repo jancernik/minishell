@@ -7,9 +7,10 @@ import qs.services
 import qs.theme
 import qs.ui.components
 
-// A still picture of a window, taken when this is created. A window on a hidden
-// workspace does not redraw itself, so its last picture is all there is. A
-// window can be transparent, so the blurred wallpaper shows through it.
+// A still picture of a window, taken when this is created and again when the
+// window changes size. A window on a hidden workspace does not redraw itself, so
+// its last picture is all there is. A window can be transparent, so the blurred
+// wallpaper shows through it.
 ClippingRectangle {
     id: root
 
@@ -19,6 +20,12 @@ ClippingRectangle {
     required property rect backdropArea
     property int attempts: 0
     property bool asking: true
+    // The window's size on its monitor, which stays the same while the picture
+    // itself is scaled.
+    readonly property size windowSize: Qt.size(backdropArea.width, backdropArea.height)
+    property int retakes: 0
+
+    onWindowSizeChanged: retakes = 3
 
     color: backdrop === null ? UiPalette.raised : "transparent"
 
@@ -50,6 +57,18 @@ ClippingRectangle {
             enabled: UiMetrics.animate
 
             UiNumberMotion {}
+        }
+    }
+
+    // A window takes a while to draw itself at a new size.
+    Timer {
+        interval: 250
+        repeat: true
+        running: root.retakes > 0
+        onTriggered: {
+            root.retakes--;
+            root.attempts = 0;
+            view.captureFrame();
         }
     }
 

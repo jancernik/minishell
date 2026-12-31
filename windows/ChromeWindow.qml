@@ -297,11 +297,12 @@ LiquidSurface {
         }
     }
 
-    // Where a workspace's picture grows, above the panels and below the bar.
+    // Where a workspace's picture grows, above the panels and below the bar. It is
+    // the area windows can use, which a hidden bar leaves to them.
     Item {
         id: workspaceStage
         z: bar.z - 1
-        y: root.barHeight
+        y: root.barHidden ? 0 : root.barHeight
         width: root.width
         height: root.height - y
     }

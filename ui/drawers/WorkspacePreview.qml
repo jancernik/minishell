@@ -24,11 +24,11 @@ LiquidDrawerGroup {
     readonly property string monitorName: LiquidRegistry.monitorName(liquidSurface)
     // Not over a fullscreen window, which covers the stage.
     readonly property bool grows: {
-        const possible = UiMetrics.animate && HyprlandService.workspaceAnimation !== "";
+        const possible = UiMetrics.animate && HyprlandService.workspaceAnimation !== null;
         return possible && !HyprlandService.monitorCovered(root.monitorName);
     }
     readonly property bool elsewhere: HyprlandService.focusedMonitorName !== monitorName
-    readonly property size screenSize: Qt.size(Math.max(1, sceneWidth), Math.max(1, sceneHeight - contactY))
+    readonly property size screenSize: Qt.size(Math.max(1, sceneWidth), Math.max(1, stage.height))
     readonly property real tileWidth: {
         const room = root.sceneWidth * 0.94 - UiMetrics.drawerPadding * 2 - UiMetrics.gap * (root.count - 1);
         return Math.max(UiMetrics.minimumTarget, Math.floor(Math.min(280, room / root.count)));
@@ -53,6 +53,7 @@ LiquidDrawerGroup {
         }
         root.reveal();
         closing.openedByPointer(touch);
+        tileRepeater.itemAt(root.current)?.forceActiveFocus(Qt.MouseFocusReason);
     }
 
     function reveal(): void {
@@ -74,9 +75,10 @@ LiquidDrawerGroup {
         if (index < 0 || index >= root.count)
             return;
         const tile = tileRepeater.itemAt(index) as WorkspaceTile;
-        if (index !== root.current && root.grows)
+        const here = index === root.current && !root.triggers.away;
+        if (!here && root.grows)
             tile.grow();
-        else if (index !== root.current)
+        else if (!here)
             HyprlandService.focusWorkspace(tile.workspaceId);
         root.hide();
     }
@@ -117,15 +119,23 @@ LiquidDrawerGroup {
 
     Shortcut {
         sequence: "Escape"
-        enabled: root.presented
+        enabled: root.open
         onActivated: root.hide()
+    }
+
+    // Hyprland says nothing when two windows change places or one is resized.
+    Timer {
+        interval: 500
+        repeat: true
+        running: root.open
+        onTriggered: HyprlandService.refreshCoverage()
     }
 
     WorkspaceBackdrop {
         id: wallpaper
         image: WallpaperService.imageFor(root.monitorName)
         screenSize: Qt.size(Math.max(1, root.sceneWidth), Math.max(1, root.sceneHeight))
-        barHeight: root.contactY
+        barHeight: root.stage.y
         detailed: root.presented || tiles.growing
     }
 

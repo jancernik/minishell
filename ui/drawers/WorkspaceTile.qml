@@ -33,6 +33,8 @@ Controls.AbstractButton {
     signal covered
 
     function grow(): void {
+        handover.stop();
+        picture.opacity = 1;
         root._start = frame.mapToItem(root.stage, 0, 0);
         root._progress = 0;
         root._asked = false;

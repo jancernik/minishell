@@ -26,8 +26,8 @@ function occupied(state) {
     return [...new Set(ids)].filter(id => id > 0).sort((a, b) => a - b);
 }
 
-// The windows on ordinary workspaces, from the lowest to the topmost. `area` is
-// each one's place as fractions of the part of its monitor that windows can
+// The windows on ordinary workspaces, from the lowest to the topmost. `x`, `y`,
+// `width` and `height` are fractions of the part of its monitor that windows can
 // use. `latest` marks the one a workspace gives the focus to. `state` is as for
 // coverage().
 function windows(state) {
@@ -76,26 +76,45 @@ function usableArea(monitor) {
     };
 }
 
-// The Lua call that sets the workspace animation as it is now, from the answer
-// of `hyprctl -j animations`. Empty when it is off, inherited or unknown, or
-// when a name holds anything a quoted Lua string could not.
-function workspaceAnimation(answer) {
-    const animation = answer?.[0]?.find?.(entry => entry?.name === "workspaces");
-    if (!animation?.enabled || !animation.overridden || !(animation.speed > 0))
-        return "";
-    const plain = text => /^[\w .%-]*$/.test(text ?? "");
-    if (!plain(animation.bezier) || !plain(animation.style))
-        return "";
-    const values = [`speed = ${animation.speed}`, `bezier = "${animation.bezier}"`, `style = "${animation.style}"`];
-    return `hl.animation({ leaf = "workspaces", enabled = true, ${values.join(", ")} })`;
+// The monitors that show a workspace without a number, by name. A named
+// workspace has a negative id or none. `state` is as for coverage().
+function unnumberedMonitors(state) {
+    const unnumbered = (state?.monitors ?? []).filter(monitor => !(monitor?.activeWorkspace?.id > 0));
+    return unnumbered.map(monitor => monitor?.name ?? "");
 }
 
-// Lua that goes to a workspace without its animation, once. Hyprland reads the
-// animation again while it switches, so it gets it back a moment later.
+// Lua that turns the workspace animations off, and Lua that sets them as they
+// are now, as { off, restore }. `answer` is that of `hyprctl -j animations`.
+// Null when they are off, inherited or unknown, or when a name holds anything
+// a quoted Lua string could not.
+function workspaceAnimation(answer) {
+    const find = leaf => answer?.[0]?.find?.(entry => entry?.name === leaf);
+    const main = find("workspaces");
+    if (!main?.enabled || !main.overridden)
+        return null;
+    // These follow "workspaces" unless they are set themselves.
+    const sides = ["workspacesIn", "workspacesOut"].map(find).filter(entry => entry?.enabled && entry.overridden);
+    const shown = [main].concat(sides);
+    const plain = text => /^[\w .%-]*$/.test(text ?? "");
+    if (!shown.every(entry => entry.speed > 0 && plain(entry.bezier) && plain(entry.style)))
+        return null;
+    const off = entry => `hl.animation({ leaf = "${entry.name}", enabled = false })`;
+    const restore = entry => {
+        const values = [`speed = ${entry.speed}`, `bezier = "${entry.bezier}"`, `style = "${entry.style}"`];
+        return `hl.animation({ leaf = "${entry.name}", enabled = true, ${values.join(", ")} })`;
+    };
+    return {
+        off: shown.map(off).join(" "),
+        restore: shown.map(restore).join(" ")
+    };
+}
+
+// Lua that goes to a workspace without its animation, once. `animation` is as
+// workspaceAnimation() gives it. Hyprland reads the animation again while it
+// switches, so it gets it back a moment later.
 function instantSwitch(workspaceId, animation) {
-    const off = 'hl.animation({ leaf = "workspaces", enabled = false })';
     const focus = `hl.dispatch(hl.dsp.focus({ workspace = ${workspaceId} }))`;
-    return `${off} ${focus} hl.timer(function() ${animation} end, { timeout = 60, type = "oneshot" })`;
+    return `${animation.off} ${focus} hl.timer(function() ${animation.restore} end, { timeout = 60, type = "oneshot" })`;
 }
 
 // The number in a key binding's event for this shell, or 0 for any other event.
