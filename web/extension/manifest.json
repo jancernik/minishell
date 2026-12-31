@@ -1,0 +1,28 @@
+{
+  "manifest_version": 3,
+  "name": "minishell",
+  "version": "1",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAou9he4r8W7AahlpL03jPIpR6ojfL/y2qreZtHaGW2tEM5+FX9MvYj4x8z4srEZEO6Qq/yGySbI3vzL9Cu5eBS+5lVWf3vBUddYji5oics6XmxQV4+hZR1J/S5FQeqJvKxSZ2y37Mm/NgErx8cWykya1r3sXGqIvVhnIAhGq07A4ig91YIyTCSfcY/RIjGysIeqz0U6Cmh7zWGW4h7wJrQmRJmdrEpQmvJ7AHnsxKKBfyQEOj0ZnSQHaJ+Asj+MfZv7VPlLMOWOwTIqFm4vbKo34Q5eyK74Tk58JqtjTIVn2sPVKmyWUTX1qprbKhuOV1ABH3wIbnGEWgx48dkhzFrwIDAQAB",
+  "permissions": [
+    "webNavigation",
+    "nativeMessaging",
+    "tabs"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "links.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "look.js"
+      ],
+      "run_at": "document_start"
+    }
+  ]
+}

@@ -50,6 +50,9 @@ if $restart; then
     fi
 fi
 
+# The compiled part for web panels.
+export QML_IMPORT_PATH="$shell_dir/native/modules${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
+
 # A memory limit of its own keeps a runaway shell from taking the session with it.
 # The shell uses less than 1 GiB. Memory of the graphics driver is not counted.
 limit=()

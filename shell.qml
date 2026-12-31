@@ -75,6 +75,7 @@ ShellRoot {
         KeyboardBacklightService.initialize();
         AudioService.initialize();
         SoundPicker.initialize();
+        WebPanels.initialize();
         NotificationService.initialize();
         OsdStatusService.initialize();
     }
@@ -314,6 +315,38 @@ ShellRoot {
         }
     }
 
+    // Web panels by their name in web.panels. An empty monitor is the focused one.
+    IpcHandler {
+        target: "web"
+
+        function toggle(name: string): bool {
+            return WebPanels.toggle(name);
+        }
+        function toggleOn(name: string, screenName: string): bool {
+            return WebPanels.toggle(name, screenName);
+        }
+        function open(name: string): bool {
+            return WebPanels.show(name);
+        }
+        function openOn(name: string, screenName: string): bool {
+            return WebPanels.show(name, screenName);
+        }
+        function close(): void {
+            WebPanels.hide();
+        }
+        function list(): string {
+            return JSON.stringify(WebPanels.pages.map(page => ({
+                        name: page.name,
+                        edge: page.edge,
+                        profile: page.profile,
+                        loaded: page.surface !== null,
+                        width: page.size.width,
+                        height: page.size.height,
+                        monitor: WebPanels.current === page.name ? WebPanels.monitor : ""
+                    })));
+        }
+    }
+
     IpcHandler {
         target: "bar"
 
@@ -410,6 +443,19 @@ ShellRoot {
                 onPressed: shellRoot.toggleWorkspaces("")
             }
 
+            Variants {
+                model: WebPanels.names
+
+                GlobalShortcut {
+                    required property string modelData
+
+                    name: "web-" + modelData
+                    description: `Toggle the ${modelData} web panel, or show it while held`
+                    onPressed: WebPanels.press(modelData)
+                    onReleased: WebPanels.release(modelData)
+                }
+            }
+
             GlobalShortcut {
                 name: "powerToggle"
                 description: "Toggle the minishell power menu on the focused monitor"
@@ -473,6 +519,12 @@ ShellRoot {
         model: Quickshell.screens
 
         ScreenCorners {}
+    }
+
+    Variants {
+        model: WebPanels.configured ? Quickshell.screens : []
+
+        WebOutsideWindow {}
     }
 
     // Development tools, only created in debug builds.

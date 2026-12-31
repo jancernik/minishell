@@ -25,7 +25,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 QT_QML = Path(os.environ.get("QT_QML_DIR", "/usr/lib/qt6/qml"))
-SKIPPED_DIRS = {".git", "tests", "tools", "config", "design"}
+SKIPPED_DIRS = {".git", "tests", "tools", "config", "design", "native", "web"}
 
 
 def find_tool(name):
@@ -98,6 +98,14 @@ def build_quickshell_overlay(target):
         (overlay / "qmldir").write_text("\n".join(kept) + "\n", encoding="utf-8")
 
 
+def describe_native_modules(target):
+    """Copy the descriptions of the compiled modules, so linting works before they are built."""
+    module_dir = target / "MinishellWebHost"
+    module_dir.mkdir(parents=True)
+    for name in ("qmldir", "plugins.qmltypes"):
+        shutil.copyfile(ROOT / "native/webhost" / name, module_dir / name)
+
+
 def run_qmllint(qmllint, files, imports, report):
     command = [qmllint, "--bare", "--json", str(report)]
     for path in [*imports, QT_QML]:
@@ -119,6 +127,7 @@ def main():
         temporary = Path(directory)
         copies = build_module_tree(temporary / "shell")
         build_quickshell_overlay(temporary / "overlay")
+        describe_native_modules(temporary / "overlay")
         overlay = temporary / "overlay"
         runs = [
             (sorted((temporary / "shell").rglob("*.qml")), [overlay, temporary / "shell"]),

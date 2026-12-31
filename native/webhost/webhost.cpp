@@ -115,6 +115,13 @@ public:
             m_items.append(item);
     }
 
+    // Called before an item goes. Frames that still wait for it are then answered by the
+    // window, where Qt would drop each with a warning.
+    Q_INVOKABLE void release(QObject *object) {
+        if (auto *item = qobject_cast<QWaylandQuickItem *>(object))
+            disconnect(item, &QQuickItem::windowChanged, nullptr, nullptr);
+    }
+
 signals:
     void outputChanged();
     void activationRequested(QWaylandSurface *surface);
@@ -241,6 +248,11 @@ class WebHostPlugin : public QQmlExtensionPlugin {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID QQmlExtensionInterface_iid)
 public:
-    void registerTypes(const char *uri) override { qmlRegisterType<WebHost>(uri, 1, 0, "WebHost"); }
+    void registerTypes(const char *uri) override {
+        // Lets browsers hand over their frames in graphics memory.
+        if (!qEnvironmentVariableIsSet("QT_WAYLAND_HARDWARE_INTEGRATION"))
+            qputenv("QT_WAYLAND_HARDWARE_INTEGRATION", "linux-dmabuf-unstable-v1");
+        qmlRegisterType<WebHost>(uri, 1, 0, "WebHost");
+    }
 };
 #include "webhost.moc"

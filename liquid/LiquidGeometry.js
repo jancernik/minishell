@@ -64,6 +64,12 @@ function drawerTarget(edge, alignment, inset, offset, size, scene) {
     return Qt.rect(clamp(x, 0, sceneW - contentW), clamp(y, 0, sceneH - contentH), contentW, contentH);
 }
 
+// Whether two rectangles share any area.
+function overlap(first, second) {
+    const alongX = first.x < second.x + second.width && first.x + first.width > second.x;
+    return alongX && first.y < second.y + second.height && first.y + first.height > second.y;
+}
+
 function drawerFrame(contentRect, cornerBleed, sceneWidth, sceneHeight) {
     const bleed = Number.isFinite(cornerBleed) ? Math.max(0, cornerBleed) : 0;
     const extendLeft = contentRect.x <= 0.5;

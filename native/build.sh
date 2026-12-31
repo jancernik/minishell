@@ -53,6 +53,6 @@ done
 g++ -shared -fPIC -std=c++20 -O2 -Wall -fno-access-control "${flags[@]}" webhost.cpp -include pointer.h \
     "$gen/moc_pointer.cpp" "${sources[@]}" "${objects[@]}" -o "$module/new.so" "${links[@]}"
 mv "$module/new.so" "$module/libminishellwebhost.so"
-printf 'module MinishellWebHost\nplugin minishellwebhost\nclassname WebHostPlugin\ndepends QtWayland.Compositor\n' >"$module/qmldir"
+cp qmldir plugins.qmltypes "$module"
 echo "$stamp" >"$module/built-for"
 echo "built $(realpath "$module") for Qt $version"

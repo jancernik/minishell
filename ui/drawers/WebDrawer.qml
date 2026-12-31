@@ -1,0 +1,73 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import Quickshell
+import qs.liquid
+import qs.services
+
+// The web panels on one edge of one monitor, centered along it. WebPanels decides
+// which one is open, and a switch between two of them changes the same panel.
+LiquidDrawerGroup {
+    id: root
+
+    required property string modelData
+    required property string monitorName
+    // Where the bar ends, or 0 while it is out of view.
+    required property real barEdge
+    readonly property var panels: WebPanels.panels.filter(panel => panel.edge === root.modelData)
+    readonly property string wanted: {
+        const name = WebPanels.monitor === root.monitorName ? WebPanels.current : "";
+        return root.panels.some(panel => panel.name === name) ? name : "";
+    }
+
+    function sync(): void {
+        if (root.wanted === "") {
+            root.hide();
+            return;
+        }
+        if (!root.showPane(root.wanted))
+            return;
+        // The grab only takes focus. It would withhold the pointer from other surfaces.
+        root.grabsKeyboard = true;
+        focusRelax.restart();
+        root.paneFor(root.wanted).takeFocus();
+    }
+
+    presentationId: "shell-web-" + root.modelData
+    edge: ["top", "right", "bottom", "left"].indexOf(root.modelData)
+    alignment: {
+        const sides = [Qt.AlignHCenter | Qt.AlignTop, Qt.AlignRight, Qt.AlignHCenter | Qt.AlignBottom, Qt.AlignLeft];
+        return sides[root.edge];
+    }
+    contactY: root.barEdge
+    offset: {
+        if (root.edge === LiquidDrawer.Edge.Top || root.edge === LiquidDrawer.Edge.Bottom)
+            return 0;
+        return root.contactY + Math.round((root.sceneHeight - root.contactY - root.resolvedContentHeight) / 2);
+    }
+    contentTransition: LiquidDrawerGroup.ContentTransition.Fade
+    wantsKeyboardFocus: true
+    onWantedChanged: root.sync()
+    // Something else closed it.
+    onOpenChanged: {
+        if (!root.open && root.wanted !== "")
+            WebPanels.hide();
+    }
+    Component.onCompleted: root.sync()
+
+    Timer {
+        id: focusRelax
+        interval: 100
+        onTriggered: root.grabsKeyboard = false
+    }
+
+    Repeater {
+        model: ScriptModel {
+            values: root.panels.map(panel => panel.name)
+        }
+
+        WebPane {
+            drawer: root
+        }
+    }
+}

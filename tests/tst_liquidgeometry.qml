@@ -200,4 +200,12 @@ TestCase {
         expectNear(point.x, data.point.x, "x");
         expectNear(point.y, data.point.y, "y");
     }
+
+    function test_rectanglesOverlapOnlyWithSharedArea() {
+        const panel = Qt.rect(100, 40, 200, 100);
+        verify(LiquidGeometry.overlap(Qt.rect(250, 100, 100, 100), panel));
+        verify(LiquidGeometry.overlap(Qt.rect(150, 60, 10, 10), panel));
+        verify(!LiquidGeometry.overlap(Qt.rect(300, 40, 50, 50), panel));
+        verify(!LiquidGeometry.overlap(Qt.rect(100, 0, 200, 40), panel));
+    }
 }

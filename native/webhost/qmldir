@@ -1,0 +1,5 @@
+module MinishellWebHost
+plugin minishellwebhost
+classname WebHostPlugin
+typeinfo plugins.qmltypes
+depends QtWayland.Compositor

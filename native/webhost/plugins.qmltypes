@@ -1,0 +1,38 @@
+import QtQuick.tooling 1.2
+
+Module {
+    Component {
+        file: "webhost.cpp"
+        name: "WebHost"
+        accessSemantics: "reference"
+        defaultProperty: "data"
+        prototype: "QWaylandQuickCompositor"
+        exports: ["MinishellWebHost/WebHost 1.0"]
+        exportMetaObjectRevisions: [256]
+        Property { name: "data"; type: "QObject"; isList: true; isReadonly: true }
+        Property { name: "output"; type: "QWaylandOutput"; isPointer: true; isReadonly: true; notify: "outputChanged" }
+        Signal { name: "outputChanged" }
+        Signal {
+            name: "activationRequested"
+            Parameter { name: "surface"; type: "QWaylandSurface"; isPointer: true }
+        }
+        Method {
+            name: "showOn"
+            type: "bool"
+            Parameter { name: "item"; type: "QQuickItem"; isPointer: true }
+        }
+        Method {
+            name: "processOf"
+            type: "int"
+            Parameter { name: "surface"; type: "QWaylandSurface"; isPointer: true }
+        }
+        Method {
+            name: "release"
+            Parameter { name: "object"; type: "QObject"; isPointer: true }
+        }
+        Method {
+            name: "giveCursorTo"
+            Parameter { name: "object"; type: "QObject"; isPointer: true }
+        }
+    }
+}

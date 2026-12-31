@@ -1,0 +1,150 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import qs.liquid
+import qs.services
+import qs.theme
+import qs.ui.components
+import "../../services/WebPanelLogic.js" as WebPanelLogic
+
+// One web panel on one monitor: its page, or the reason there is none.
+LiquidDrawerPane {
+    id: root
+
+    required property string modelData
+    required property LiquidDrawerGroup drawer
+    // The drawer is open here with this panel.
+    readonly property bool shown: root.drawer.open && root.drawer.activePaneId === root.paneId
+    readonly property var page: WebPanels.pages.find(page => page.name === root.modelData) ?? null
+    readonly property var settings: root.page?.panel ?? null
+    readonly property var margins: WebPanelLogic.pageMargins(root.page?.edge ?? "top")
+    readonly property bool placed: root.settings !== null && root.drawer.sceneWidth > 0
+    readonly property size panelSize: {
+        const drawer = root.drawer;
+        if (!root.placed)
+            return Qt.size(drawer.fallbackContentWidth, drawer.fallbackContentHeight);
+        const size = WebPanelLogic.panelSize(root.settings, drawer.sceneWidth, drawer.sceneHeight, drawer.contactY);
+        return Qt.size(size.width, size.height);
+    }
+    readonly property size pageSize: {
+        const {
+            left,
+            right,
+            top,
+            bottom
+        } = root.margins;
+        return Qt.size(root.panelSize.width - left - right, root.panelSize.height - top - bottom);
+    }
+    readonly property var browser: WebPanels.browserOf(root.page)
+    readonly property string problem: {
+        if (WebPanels.screenError !== "")
+            return "screen";
+        if (root.browser?.notInstalled)
+            return "browser";
+        return root.browser?.failed ? "ended" : "";
+    }
+
+    // The page takes the size of the panel that shows it, and before that of any.
+    function claim(): void {
+        if (root.placed && (root.shown || root.page.size.width <= 0))
+            root.page.size = root.pageSize;
+    }
+
+    function takeFocus(): void {
+        const page = view.item as WebView;
+        if (page)
+            page.takeFocus();
+        else
+            message.forceActiveFocus();
+    }
+
+    paneId: root.modelData
+    paneWidth: root.panelSize.width
+    paneHeight: root.panelSize.height
+    onPageChanged: root.claim()
+    onPageSizeChanged: root.claim()
+    onShownChanged: {
+        root.claim();
+        if (root.shown)
+            root.takeFocus();
+    }
+    Component.onCompleted: root.claim()
+
+    Loader {
+        id: view
+
+        // The view exists only while it can be seen, so a hidden page gets no frames
+        // and draws nothing.
+        readonly property bool wanted: root.visible && !!root.page?.surface && WebPanels.screen !== null
+
+        x: root.margins.left
+        y: root.margins.top
+        width: root.pageSize.width
+        height: root.pageSize.height
+        clip: true
+        onWantedChanged: {
+            if (!view.wanted) {
+                view.source = "";
+                return;
+            }
+            view.setSource("WebView.qml", {
+                page: root.page,
+                shown: Qt.binding(() => root.shown)
+            });
+        }
+    }
+
+    // Rounds the page's corners inside the panel.
+    Rectangle {
+        readonly property int thickness: 6
+
+        visible: view.item !== null
+        x: view.x - thickness
+        y: view.y - thickness
+        width: view.width + 2 * thickness
+        height: view.height + 2 * thickness
+        color: "transparent"
+        radius: UiMetrics.cardRadius + thickness
+        border.width: thickness
+        border.color: Theme.liquidColor
+    }
+
+    FocusScope {
+        id: message
+
+        readonly property string browserName: WebPanelLogic.browserName(WebPanels.browser)
+
+        anchors.fill: parent
+        visible: view.item === null
+        Keys.onEscapePressed: WebPanels.hide()
+
+        Column {
+            anchors.centerIn: parent
+            visible: root.problem !== ""
+            spacing: UiMetrics.rowGap
+
+            UiStateMessage {
+                width: Math.min(360, root.width - 2 * UiMetrics.drawerPadding)
+                iconName: "error"
+                title: {
+                    if (root.problem === "browser")
+                        return `${message.browserName} isn't installed`;
+                    return root.problem === "ended" ? "The page keeps closing" : "Web panels couldn't be built";
+                }
+                detail: {
+                    if (root.problem === "browser")
+                        return "Web panels need it, or another browser based on Chromium that you choose in the settings.";
+                    if (root.problem === "ended")
+                        return `${message.browserName} ended several times in a row.`;
+                    return WebPanels.screenError.split("\n").slice(-3).join("\n");
+                }
+            }
+
+            UiButton {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: "Try again"
+                onClicked: WebPanels.show(root.modelData, WebPanels.monitor)
+            }
+        }
+    }
+}
