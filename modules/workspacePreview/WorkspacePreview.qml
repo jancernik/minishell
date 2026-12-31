@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import qs.liquid
+import qs.modules.workspacePreview.services
 import qs.services
 import qs.theme
 
@@ -16,26 +17,30 @@ LiquidDrawerGroup {
 
     property alias triggerHovered: closing.triggerHovered
     readonly property alias dismissal: closing
-    // The bar's workspace dots.
-    required property var triggers
+    // The monitor's MonitorWorkspaces.
+    required property var workspaces
+    // The width of their dots at the bar's left end, or 0 without them.
+    property real dotsWidth: 0
     // The area windows can use, for a picture that grows into its workspace.
     required property Item stage
     // The same area below the panels, for a picture of the workspace being left.
     required property Item cover
     readonly property int count: Theme.workspacesPerMonitor
-    readonly property int current: triggers.activeIndex
+    readonly property int current: workspaces.activeIndex
     readonly property string monitorName: LiquidRegistry.monitorName(liquidSurface)
     // Not over a fullscreen window, which covers the stage.
     readonly property bool grows: {
-        const possible = UiMetrics.animate && HyprlandService.workspaceAnimation !== null;
+        const possible = UiMetrics.animate && PreviewService.workspaceAnimation !== null;
         return possible && !HyprlandService.monitorCovered(root.monitorName);
     }
-    readonly property bool live: Theme.workspaceLivePreviews && root.open
+    // Whether the pictures follow their windows while the preview is open.
+    property bool livePictures: false
+    readonly property bool live: root.livePictures && root.open
     // The picture grows into a workspace with a fullscreen window, which would hide
     // the chrome surface on its usual layer.
     readonly property bool growsToFullscreen: {
-        const destination = growth.heading < 0 ? 0 : root.triggers.workspaceId(growth.heading);
-        return HyprlandService.windows.some(window => window.workspace === destination && window.fullscreen);
+        const destination = growth.heading < 0 ? 0 : root.workspaces.workspaceId(growth.heading);
+        return PreviewService.windows.some(window => window.workspace === destination && window.fullscreen);
     }
     readonly property bool special: HyprlandService.specialMonitors.includes(monitorName)
     readonly property bool elsewhere: HyprlandService.focusedMonitorName !== monitorName
@@ -75,9 +80,9 @@ LiquidDrawerGroup {
 
     function reveal(): void {
         HyprlandService.refreshCoverage();
-        HyprlandService.refreshStyle();
+        PreviewService.refreshStyle();
         WallpaperService.refresh();
-        root.showPane("workspaces", root.triggers.width / 2);
+        root.showPane("workspaces", root.dotsWidth > 0 ? root.dotsWidth / 2 : NaN);
     }
 
     function choose(index: int): void {
@@ -85,11 +90,11 @@ LiquidDrawerGroup {
             return;
         const tile = tileRepeater.itemAt(index) as WorkspaceTile;
         const undecided = growth.heading < 0 || growth.pending;
-        if (index === root.current && !root.triggers.away && undecided)
+        if (index === root.current && !root.workspaces.away && undecided)
             growth.cancel();
         else if (index !== growth.heading && root.grows)
             // A workspace without a number has no picture for the cover.
-            growth.go(index, !root.triggers.away);
+            growth.go(index, !root.workspaces.away);
         else if (index !== growth.heading)
             HyprlandService.focusWorkspace(tile.workspaceId);
         root.hide();
@@ -101,21 +106,21 @@ LiquidDrawerGroup {
     function wakeWindows(): void {
         if (!root.live)
             return;
-        const first = root.triggers.workspaceId(0);
+        const first = root.workspaces.workspaceId(0);
         const here = window => window.workspace >= first && window.workspace < first + root.count;
         const asleep = window => !window.shown && !window.fullscreen && window.pictured;
-        const hidden = HyprlandService.windows.filter(window => here(window) && asleep(window));
-        HyprlandService.wakeWindows(hidden.map(window => window.address));
+        const hidden = PreviewService.windows.filter(window => here(window) && asleep(window));
+        PreviewService.wakeWindows(hidden.map(window => window.address));
     }
 
     presentationId: "shell-workspaces"
     wantsKeyboardFocus: true
     edge: LiquidDrawer.Edge.Top
     alignment: Qt.AlignLeft
-    emergeWidth: triggers.width
+    emergeWidth: dotsWidth > 0 ? dotsWidth : 72
     lingers: growth.heading >= 0
 
-    onOpenChanged: HyprlandService.takeWorkspaceKeys(root, root.open)
+    onOpenChanged: PreviewService.takeWorkspaceKeys(root, root.open)
     onLiveChanged: root.wakeWindows()
     onCurrentChanged: root.hide()
     onElsewhereChanged: {
@@ -130,7 +135,7 @@ LiquidDrawerGroup {
     }
     Component.onDestruction: {
         if (root.open)
-            HyprlandService?.takeWorkspaceKeys(root, false);
+            PreviewService?.takeWorkspaceKeys(root, false);
     }
     Keys.onPressed: event => {
         const number = event.key - Qt.Key_0;
@@ -141,7 +146,7 @@ LiquidDrawerGroup {
     }
 
     Connections {
-        target: HyprlandService
+        target: PreviewService
         enabled: root.live
 
         function onWindowsSuspended(): void {
@@ -150,7 +155,7 @@ LiquidDrawerGroup {
     }
 
     Connections {
-        target: HyprlandService
+        target: PreviewService
         enabled: !root.elsewhere
 
         function onWorkspaceKeyPressed(number: int): void {
@@ -159,7 +164,7 @@ LiquidDrawerGroup {
             else if (number - 1 === root.current)
                 root.toggleFromKeyboard();
             else if (number <= root.count)
-                HyprlandService.focusWorkspace(root.triggers.workspaceId(number - 1));
+                HyprlandService.focusWorkspace(root.workspaces.workspaceId(number - 1));
         }
     }
 
@@ -178,11 +183,11 @@ LiquidDrawerGroup {
     }
 
     Connections {
-        target: root.triggers
+        target: root.workspaces
 
         // Going to a workspace without a number leaves the index as it was.
         function onAwayChanged(): void {
-            if (!root.triggers.away)
+            if (!root.workspaces.away)
                 return;
             growth.letGo();
             root.hide();
@@ -202,14 +207,14 @@ LiquidDrawerGroup {
         current: root.current
         tiles: tileRepeater
         cover: coverPicture
-        onSwitchRequested: index => HyprlandService.switchInstantly(root.triggers.workspaceId(index))
+        onSwitchRequested: index => PreviewService.switchInstantly(root.workspaces.workspaceId(index))
         onArrived: root.vanish()
     }
 
     WorkspacePicture {
         id: coverPicture
 
-        readonly property int workspaceId: root.triggers.workspaceId(growth.active ? growth.leaving : root.current)
+        readonly property int workspaceId: root.workspaces.workspaceId(growth.active ? growth.leaving : root.current)
 
         parent: root.cover
         anchors.fill: parent
@@ -220,7 +225,7 @@ LiquidDrawerGroup {
         backdrop: wallpaper
         windows: {
             const needed = root.presented && root.grows || growth.active;
-            return needed ? HyprlandService.windows.filter(window => window.workspace === workspaceId) : [];
+            return needed ? PreviewService.windows.filter(window => window.workspace === workspaceId) : [];
         }
     }
 
@@ -256,7 +261,7 @@ LiquidDrawerGroup {
                 delegate: WorkspaceTile {
                     required property int index
 
-                    workspaceId: root.triggers.workspaceId(index)
+                    workspaceId: root.workspaces.workspaceId(index)
                     number: index + 1
                     current: index === (root.lingering ? growth.leaving : root.current)
                     pictures: root.presented

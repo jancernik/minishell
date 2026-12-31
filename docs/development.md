@@ -85,8 +85,9 @@ A new feature that someone could do without is a module, so that it costs nothin
 
 1. Create `modules/<name>/` with a `<Name>Module.qml` that starts everything.
 2. Add it to `modules/ModuleList.js`, and import the folder in `modules/ShellModules.qml`.
-3. Add a table with the module's name to `config/schema.json`. It needs a boolean `enabled` with the default `false`, first on its settings page. The other settings in that section get `"dependsOn": "<name>.enabled"`.
+3. Add its table to `config/schema.json`, on its own or inside that of the feature it extends, such as `workspaces.preview`. It needs a boolean `enabled` with the default `false`, first in its section of the settings page. The other settings in that section depend on it with `dependsOn`.
 4. Keep everything that only the module uses in its folder. When it needs something from the shell that is not there yet, add it in a form that any module could use, without the module's name.
+5. Put singletons into `modules/<name>/services/`. Tests of the module's components can then replace them with stand-ins in `tests/imports/`.
 
 `tests/test_modules.py` checks the list, the setting and that nothing outside the folder uses its types.
 

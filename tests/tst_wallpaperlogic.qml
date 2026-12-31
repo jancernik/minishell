@@ -1,6 +1,6 @@
 import QtQuick
 import QtTest
-import "../services/WallpaperLogic.js" as WallpaperLogic
+import "../modules/workspacePreview/services/WallpaperLogic.js" as WallpaperLogic
 
 TestCase {
     name: "WallpaperLogic"

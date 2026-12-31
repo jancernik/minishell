@@ -3,7 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import Quickshell.Widgets
-import qs.services
+import qs.modules.workspacePreview.services
 import qs.theme
 
 // A workspace as it looks below the bar: the wallpaper and its windows in their
@@ -64,7 +64,7 @@ ClippingRectangle {
             id: place
 
             required property var modelData
-            readonly property var style: HyprlandService.windowStyle
+            readonly property var style: PreviewService.windowStyle
             readonly property bool framed: !modelData.fullscreen && style.borderWidth > 0
             readonly property real rounding: modelData.fullscreen ? 0 : style.rounding * root.reduction
 

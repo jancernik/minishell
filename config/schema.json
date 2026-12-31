@@ -751,6 +751,18 @@
         "order": 30
       },
       "properties": {
+        "show": {
+          "type": "boolean",
+          "default": true,
+          "title": "Show workspaces",
+          "description": "Show the workspace dots in the bar.",
+          "x-ui": {
+            "order": 1,
+            "page": "workspaces",
+            "section": "indicator",
+            "keywords": "dots indicator hide"
+          }
+        },
         "dotSize": {
           "type": "integer",
           "minimum": 5,
@@ -763,6 +775,7 @@
             "step": 1,
             "page": "workspaces",
             "section": "indicator",
+            "dependsOn": "workspaces.show",
             "unit": "px"
           }
         },
@@ -778,6 +791,7 @@
             "step": 1,
             "page": "workspaces",
             "section": "indicator",
+            "dependsOn": "workspaces.show",
             "unit": "px"
           }
         },
@@ -793,6 +807,7 @@
             "step": 1,
             "page": "workspaces",
             "section": "indicator",
+            "dependsOn": "workspaces.show",
             "unit": "px"
           }
         },
@@ -807,7 +822,8 @@
             "order": 40,
             "step": 1,
             "page": "workspaces",
-            "section": "spacing",
+            "section": "indicator",
+            "dependsOn": "workspaces.show",
             "unit": "px"
           }
         },
@@ -870,6 +886,7 @@
             "decimals": 2,
             "page": "workspaces",
             "section": "indicator",
+            "dependsOn": "workspaces.show",
             "unit": "%",
             "displayScale": 100
           }
@@ -887,20 +904,41 @@
             "decimals": 2,
             "page": "workspaces",
             "section": "indicator",
+            "dependsOn": "workspaces.show",
             "unit": "%",
             "displayScale": 100
           }
         },
-        "livePreviews": {
-          "type": "boolean",
-          "default": false,
-          "title": "Live pictures",
-          "description": "Keep the windows in the workspace preview moving. Uses some processor time while it is open.",
-          "x-ui": {
-            "order": 100,
-            "page": "workspaces",
-            "section": "preview",
-            "keywords": "overview thumbnail window video"
+        "preview": {
+          "type": "object",
+          "title": "Workspace preview",
+          "description": "Pictures of a monitor's workspaces in a panel of the bar. The dot or key of the workspace on screen opens it.",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": false,
+              "title": "Workspace preview",
+              "description": "Load the workspace preview. While this is off, no part of it is loaded. Turning it off restarts the shell to free what it used.",
+              "x-ui": {
+                "order": 100,
+                "page": "workspaces",
+                "section": "preview",
+                "keywords": "overview thumbnail window module"
+              }
+            },
+            "live": {
+              "type": "boolean",
+              "default": false,
+              "title": "Live pictures",
+              "description": "Keep the windows in the preview moving. Uses some processor time while it is open.",
+              "x-ui": {
+                "order": 110,
+                "page": "workspaces",
+                "section": "preview",
+                "dependsOn": "workspaces.preview.enabled",
+                "keywords": "overview thumbnail window video"
+              }
+            }
           }
         }
       }

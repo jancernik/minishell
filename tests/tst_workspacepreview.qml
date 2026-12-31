@@ -2,10 +2,11 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtTest
+import qs.modules.workspacePreview.services
 import qs.services
 import qs.theme
 import "../liquid"
-import "../ui/drawers"
+import "../modules/workspacePreview"
 
 TestCase {
     id: suite
@@ -32,7 +33,6 @@ TestCase {
 
         property int activeIndex: 0
         property bool away: false
-        property int width: 150
 
         function workspaceId(index: int): int {
             return index + 6;
@@ -57,7 +57,8 @@ TestCase {
         id: previewComponent
 
         WorkspacePreview {
-            triggers: dots
+            workspaces: dots
+            dotsWidth: 150
             stage: usable
             cover: below
             liquidSurface: surface
@@ -98,16 +99,15 @@ TestCase {
 
     function init() {
         Theme.liquidMotionDuration = 160;
-        Theme.workspaceLivePreviews = false;
         HyprlandService.focusedMonitorName = "A";
         HyprlandService.specialMonitors = [];
-        HyprlandService.workspaceAnimation = {};
+        PreviewService.workspaceAnimation = {};
         HyprlandService.covered = false;
-        HyprlandService.windows = [window("0xa", 6), window("0xb", 8)];
-        HyprlandService.switches = [];
+        PreviewService.windows = [window("0xa", 6), window("0xb", 8)];
+        PreviewService.switches = [];
         HyprlandService.plainSwitches = [];
-        HyprlandService.keyOwners = [];
-        HyprlandService.woken = [];
+        PreviewService.keyOwners = [];
+        PreviewService.woken = [];
         WallpaperService.image = "";
         surface.width = 1920;
         dots.activeIndex = 0;
@@ -121,7 +121,7 @@ TestCase {
         const panel = preview.currentRect.height;
         preview.choose(2);
         verify(!preview.open);
-        tryCompare(HyprlandService, "switches", [8]);
+        tryCompare(PreviewService, "switches", [8]);
         verify(preview.lingering);
         arrive(2);
         wait(60);
@@ -131,19 +131,19 @@ TestCase {
         verify(!preview.presented);
         tryVerify(() => items(usable, "WorkspacePicture").length === 0);
         compare(items(below, "WorkspacePicture")[0].opacity, 0);
-        compare(HyprlandService.switches, [8]);
+        compare(PreviewService.switches, [8]);
         compare(HyprlandService.plainSwitches, []);
     }
 
     function test_aFullscreenWindowIsReachedAtOnceAboveIt() {
-        HyprlandService.windows = [window("0xa", 6), window("0xb", 8, {
+        PreviewService.windows = [window("0xa", 6), window("0xb", 8, {
                 fullscreen: true
             })];
         verify(!preview.growsToFullscreen);
         Theme.liquidMotionDuration = 1000;
         preview.choose(2);
         verify(preview.growsToFullscreen);
-        tryCompare(HyprlandService, "switches", [8], 300);
+        tryCompare(PreviewService, "switches", [8], 300);
         arrive(2);
         tryCompare(preview, "presented", false);
         verify(!preview.growsToFullscreen);
@@ -154,7 +154,7 @@ TestCase {
         wait(50);
         Theme.liquidMotionDuration = 1000;
         preview.choose(2);
-        tryCompare(HyprlandService, "switches", [8], 300);
+        tryCompare(PreviewService, "switches", [8], 300);
     }
 
     // `leaves` is how the choice is taken back before Hyprland is told of it.
@@ -162,7 +162,7 @@ TestCase {
         return [
             {
                 tag: "with the key of the workspace on screen",
-                leaves: () => HyprlandService.workspaceKeyPressed(1)
+                leaves: () => PreviewService.workspaceKeyPressed(1)
             },
             {
                 tag: "in the preview opened again",
@@ -186,7 +186,7 @@ TestCase {
         preview.choose(2);
         data.leaves();
         wait(300);
-        compare(HyprlandService.switches, []);
+        compare(PreviewService.switches, []);
         compare(HyprlandService.plainSwitches, []);
         verify(!preview.open);
         tryCompare(preview, "presented", false);
@@ -195,19 +195,19 @@ TestCase {
 
     function test_goingBackAfterTheSwitchIsAskedForGoesBack() {
         preview.choose(2);
-        tryCompare(HyprlandService, "switches", [8]);
+        tryCompare(PreviewService, "switches", [8]);
         preview.choose(0);
-        tryCompare(HyprlandService, "switches", [8, 6]);
+        tryCompare(PreviewService, "switches", [8, 6]);
     }
 
     function test_choosingTheSameAgainChangesNothing() {
         preview.choose(2);
         preview.choose(2);
-        tryCompare(HyprlandService, "switches", [8]);
+        tryCompare(PreviewService, "switches", [8]);
         arrive(2);
         preview.choose(2);
         tryCompare(preview, "presented", false);
-        compare(HyprlandService.switches, [8]);
+        compare(PreviewService.switches, [8]);
     }
 
     function test_leavingClosesIt_data() {
@@ -236,7 +236,7 @@ TestCase {
         verify(preview.open);
         data.leaves();
         verify(!preview.open);
-        compare(HyprlandService.switches, []);
+        compare(PreviewService.switches, []);
     }
 
     function test_fromAWorkspaceWithoutANumberTheSwitchWaitsForThePicture() {
@@ -246,8 +246,8 @@ TestCase {
         tryCompare(preview, "phase", LiquidContainer.Phase.Open);
         preview.choose(0);
         wait(100);
-        compare(HyprlandService.switches, []);
-        tryCompare(HyprlandService, "switches", [6]);
+        compare(PreviewService.switches, []);
+        tryCompare(PreviewService, "switches", [6]);
         arrive(0);
         tryCompare(preview, "presented", false);
     }
@@ -256,7 +256,7 @@ TestCase {
         return [
             {
                 tag: "none in Hyprland",
-                off: () => HyprlandService.workspaceAnimation = null
+                off: () => PreviewService.workspaceAnimation = null
             },
             {
                 tag: "none in the shell",
@@ -273,36 +273,36 @@ TestCase {
         data.off();
         preview.choose(2);
         compare(HyprlandService.plainSwitches, [8]);
-        compare(HyprlandService.switches, []);
+        compare(PreviewService.switches, []);
         compare(items(below, "WindowPicture").length, 0);
         tryCompare(preview, "presented", false);
     }
 
     function test_theKeysAreTakenWhileItIsOpen() {
-        compare(HyprlandService.keyOwners, [preview]);
+        compare(PreviewService.keyOwners, [preview]);
         preview.hide();
-        compare(HyprlandService.keyOwners, []);
+        compare(PreviewService.keyOwners, []);
     }
 
     function test_aMonitorThatGoesGivesTheKeysBack() {
         preview.choose(2);
         preview.toggleFromKeyboard();
-        compare(HyprlandService.keyOwners.length, 1);
+        compare(PreviewService.keyOwners.length, 1);
         preview.destroy();
-        tryVerify(() => HyprlandService.keyOwners.length === 0);
+        tryVerify(() => PreviewService.keyOwners.length === 0);
         wait(300);
-        compare(HyprlandService.switches, []);
+        compare(PreviewService.switches, []);
         compare(usable.children.length, 0);
         compare(below.children.length, 0);
     }
 
     function test_theKeyOfTheWorkspaceOnScreenOpensAndCloses() {
         preview.hide();
-        HyprlandService.workspaceKeyPressed(1);
+        PreviewService.workspaceKeyPressed(1);
         verify(preview.open);
-        HyprlandService.workspaceKeyPressed(1);
+        PreviewService.workspaceKeyPressed(1);
         verify(!preview.open);
-        HyprlandService.workspaceKeyPressed(3);
+        PreviewService.workspaceKeyPressed(3);
         compare(HyprlandService.plainSwitches, [8]);
     }
 
@@ -312,29 +312,29 @@ TestCase {
         verify(preview.open);
         keyClick(Qt.Key_3);
         verify(!preview.open);
-        tryCompare(HyprlandService, "switches", [8]);
+        tryCompare(PreviewService, "switches", [8]);
     }
 
     function test_hiddenWindowsAreWokenOnlyForLivePictures() {
-        HyprlandService.windowsSuspended();
-        compare(HyprlandService.woken, []);
-        HyprlandService.windows = [window("0xa", 6), window("0xb", 8), window("0xc", 9, {
+        PreviewService.windowsSuspended();
+        compare(PreviewService.woken, []);
+        PreviewService.windows = [window("0xa", 6), window("0xb", 8), window("0xc", 9, {
                 fullscreen: true
             }), window("0xd", 9, {
                 pictured: false
             }), window("0xe", 11)];
-        Theme.workspaceLivePreviews = true;
-        compare(HyprlandService.woken, [["0xb"]]);
+        preview.livePictures = true;
+        compare(PreviewService.woken, [["0xb"]]);
         verify(items(preview, "WindowPicture").every(picture => picture.live));
-        HyprlandService.windowsSuspended();
-        compare(HyprlandService.woken.length, 2);
+        PreviewService.windowsSuspended();
+        compare(PreviewService.woken.length, 2);
         preview.hide();
-        HyprlandService.windowsSuspended();
-        compare(HyprlandService.woken.length, 2);
+        PreviewService.windowsSuspended();
+        compare(PreviewService.woken.length, 2);
     }
 
     function test_aWindowOverTheLimitHasNoPicture() {
-        HyprlandService.windows = [window("0xa", 6), window("0xb", 8, {
+        PreviewService.windows = [window("0xa", 6), window("0xb", 8, {
                 pictured: false
             })];
         const pictures = items(preview, "WindowPicture");

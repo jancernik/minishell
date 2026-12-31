@@ -4,7 +4,6 @@ singleton FontCatalog 1.0 FontCatalog.qml
 singleton HyprlandService 1.0 HyprlandService.qml
 singleton LiquidRegistry 1.0 LiquidRegistry.qml
 singleton OsdService 1.0 OsdService.qml
-singleton WallpaperService 1.0 WallpaperService.qml
 AudioDirection 1.0 AudioDirection.qml
 singleton AudioService 1.0 AudioService.qml
 singleton SoundPicker 1.0 SoundPicker.qml

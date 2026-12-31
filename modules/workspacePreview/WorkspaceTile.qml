@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls.Basic as Controls
-import qs.services
+import qs.modules.workspacePreview.services
 import qs.theme
 import qs.ui.components
 
@@ -22,7 +22,7 @@ Controls.AbstractButton {
     required property WorkspaceBackdrop backdrop
     // The area windows can use, above everything but the bar.
     required property Item stage
-    readonly property var windows: HyprlandService.windows.filter(window => window.workspace === workspaceId)
+    readonly property var windows: PreviewService.windows.filter(window => window.workspace === workspaceId)
     // Whether the pictures follow their windows all the time.
     property bool live: false
     readonly property bool growing: root._growing

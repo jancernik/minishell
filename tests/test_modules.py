@@ -13,8 +13,12 @@ LOADERS = [MODULES / "ShellModules.qml", MODULES / "ModuleList.js"]
 SKIPPED = {"tests", "native", "browser"}
 
 
+def entries(key):
+    return re.findall(rf'{key}: "([\w.]+)"', (MODULES / "ModuleList.js").read_text(encoding="utf-8"))
+
+
 def names():
-    return re.findall(r'name: "(\w+)"', (MODULES / "ModuleList.js").read_text(encoding="utf-8"))
+    return entries("name")
 
 
 def sources():
@@ -31,15 +35,19 @@ class ModuleTest(unittest.TestCase):
 
     def test_modules_are_off_by_default(self):
         schema = json.loads((ROOT / "config/schema.json").read_text(encoding="utf-8"))["properties"]
-        for name in names():
-            setting = schema[name]["properties"]["enabled"]
+        for settings in entries("settings"):
+            table = schema
+            for part in settings.split("."):
+                table = table[part]["properties"]
+            setting = table["enabled"]
             self.assertIs(setting["default"], False)
             self.assertTrue(setting["x-ui"]["page"])
 
     def test_nothing_outside_a_module_uses_its_types(self):
         for name in names():
             folder = MODULES / name
-            types = "|".join(sorted(path.stem for path in folder.glob("*.*") if path.suffix in (".qml", ".js")))
+            files = [path for path in folder.rglob("*.*") if path.suffix in (".qml", ".js")]
+            types = "|".join(sorted(path.stem for path in files if not SKIPPED.intersection(path.parts)))
             used = re.compile(rf"\b({types})\b|modules[./]{name}\b")
             for path in sources():
                 if folder in path.parents or path in LOADERS:

@@ -3,6 +3,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import qs.services
 import "WallpaperLogic.js" as WallpaperLogic
 
 // The wallpaper of each monitor, as awww reports it. Empty without awww.

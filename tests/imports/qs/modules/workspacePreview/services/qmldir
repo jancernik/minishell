@@ -1,0 +1,3 @@
+module qs.modules.workspacePreview.services
+singleton PreviewService 1.0 PreviewService.qml
+singleton WallpaperService 1.0 WallpaperService.qml

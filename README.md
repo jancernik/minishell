@@ -3,7 +3,7 @@
 A small Quickshell shell for Hyprland. It provides:
 
 - a top bar with a centered clock, transparent or joined to the liquid field;
-- a per-monitor five-workspace indicator, with a preview of the windows on each workspace;
+- a per-monitor five-workspace indicator, and an optional preview of the windows on each workspace;
 - right side status icons for Bluetooth, network, volume, and battery;
 - separate radii for the display, for surfaces, and for the joins between them;
 - websites in panels that grow out of any screen edge, each opened with its own key;
@@ -109,7 +109,15 @@ The supported TOML surface covers table headers, dotted or quoted keys, booleans
 
 ### Workspace preview
 
-Clicking the dot of the workspace on screen shows the monitor's workspaces with a picture of each window. Left and Right move between them, Enter or a number goes to one, and Escape closes the preview. Over a fullscreen window the bar comes into view with it. The pictures are taken when it opens, and again when a window changes size. With `livePreviews` under `[workspaces]`, or Settings → Workspaces → Live pictures, they move all the time, which takes some processor time while the preview is open. A window made pseudo-tiled that fits its tile exactly becomes an ordinary tiled one then, because Hyprland does not tell the two apart. Hyprland 0.57.2 can disconnect the shell, which ends it, when a window closes in the instant its picture is asked for. This is rare and needs the preview to be open, mostly with windows that open and close in quick succession. This is [fixed](https://github.com/hyprwm/Hyprland/commit/f60ccba948) after that version. A workspace chosen here grows from its picture to the whole screen, with its windows live and ready for typing from the start, in place of Hyprland's own animation, which the shell turns off for that one switch. The wallpaper in the pictures comes from [awww](https://codeberg.org/LGFae/awww), and without it they have a plain background. The global shortcut `quickshell:workspacesToggle` toggles it on the focused monitor.
+The preview is off until you turn it on with Settings → Workspaces → Workspace preview, or with `config.toml`, and until then no part of it is loaded. Turning it off restarts the shell.
+
+```toml
+[workspaces.preview]
+enabled = true
+live = false       # keep the windows in the pictures moving
+```
+
+Clicking the dot of the workspace on screen shows the monitor's workspaces with a picture of each window. Left and Right move between them, Enter or a number goes to one, and Escape closes the preview. Over a fullscreen window the bar comes into view with it. The pictures are taken when it opens, and again when a window changes size. With `live` they move all the time, which takes some processor time while the preview is open. A window made pseudo-tiled that fits its tile exactly becomes an ordinary tiled one then, because Hyprland does not tell the two apart. Hyprland 0.57.2 can disconnect the shell, which ends it, when a window closes in the instant its picture is asked for. This is rare and needs the preview to be open, mostly with windows that open and close in quick succession. This is [fixed](https://github.com/hyprwm/Hyprland/commit/f60ccba948) after that version. A workspace chosen here grows from its picture to the whole screen, with its windows live and ready for typing from the start, in place of Hyprland's own animation, which the shell turns off for that one switch. The wallpaper in the pictures comes from [awww](https://codeberg.org/LGFae/awww), and without it they have a plain background. The global shortcut `quickshell:workspacesToggle` toggles it on the focused monitor.
 
 With [split-monitor-workspaces](https://github.com/zjeffer/split-monitor-workspaces), the key of the workspace on screen can open it. The binding sends the shell the key's number. While the preview is open the shell sets `MinishellTakesWorkspaceKeys` to get every workspace key, so the picture grows, and a key nobody answers switches as usual. The last of several such keys wins. With a special workspace open, the key only closes that. The binding does not use the global shortcut, because Hyprland then runs its function again when the key is released:
 

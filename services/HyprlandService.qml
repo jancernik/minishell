@@ -29,29 +29,12 @@ Singleton {
     property var unnumberedMonitors: []
     // Names of the monitors with a special workspace open.
     property var specialMonitors: []
-    // The windows on ordinary workspaces, as HyprlandLogic.windows() gives them.
-    property var windows: []
-    // How Hyprland draws windows and animates workspaces, as windowStyle() and
-    // workspaceAnimation() of HyprlandLogic give it. Read by refreshStyle().
-    property var windowStyle: HyprlandLogic.windowStyle([])
-    property var workspaceAnimation: null
-    // The key of the workspace on screen was pressed, or any workspace key while
-    // they are taken. `number` is the key's.
-    signal workspaceKeyPressed(int number)
     // A key that steps to the next output or input was pressed. `press` counts them.
     signal soundKeyPressed(string kind, int press)
     // The modifier of that key was let go.
     signal soundKeyReleased
-    // Hyprland may have told hidden windows again to stop drawing. `windows` is
-    // up to date.
-    signal windowsSuspended
-    // Different each time the keys are taken, and 0 while they are not.
-    property int workspaceKeysTaken: 0
-    property int workspaceKeysSequence: 0
-    // What has taken them.
-    property var _workspaceKeyOwners: []
-    property bool _suspensionPending: false
-
+    // The windows and monitors were read again. `state` is as for HyprlandLogic.coverage().
+    signal stateRead(var state)
     readonly property bool coverageKnown: !coverageProbe.busy && !coverageTimer.running
 
     function workspaceOccupied(workspaceId: int): bool {
@@ -286,18 +269,17 @@ Singleton {
 
     // An unreadable answer keeps the last coverage.
     function updateCoverage(text: string): void {
+        let state = null;
         let covered = null;
         let occupied = [];
         let unnumbered = [];
         let special = [];
-        let windows = [];
         try {
-            const state = JSON.parse(text);
+            state = JSON.parse(text);
             covered = HyprlandLogic.coverage(state);
             occupied = HyprlandLogic.occupied(state);
             unnumbered = HyprlandLogic.unnumberedMonitors(state);
             special = HyprlandLogic.specialMonitors(state);
-            windows = HyprlandLogic.windows(state);
         } catch (error) {
             return;
         }
@@ -309,15 +291,10 @@ Singleton {
             root.unnumberedMonitors = unnumbered;
         if (!Lists.same(root.specialMonitors, special))
             root.specialMonitors = special;
-        if (JSON.stringify(root.windows) !== JSON.stringify(windows))
-            root.windows = windows;
         const names = new Set(Object.keys(covered).concat(Object.keys(root.coveredMonitors)));
         if ([...names].some(name => covered[name] !== root.coveredMonitors[name]))
             root.coveredMonitors = covered;
-        if (root._suspensionPending) {
-            root._suspensionPending = false;
-            root.windowsSuspended();
-        }
+        root.stateRead(state);
     }
 
     function focusWorkspace(workspaceId: int): void {
@@ -327,80 +304,10 @@ Singleton {
         Hyprland.dispatch(`hl.dsp.focus({ workspace = ${workspaceId} })`);
     }
 
-    // Goes to a workspace without Hyprland's animation, for a caller that shows
-    // the change itself. Needs `workspaceAnimation`.
-    function switchInstantly(workspaceId: int): void {
-        const code = HyprlandLogic.instantSwitch(workspaceId, root.workspaceAnimation);
-        animationOff.restart();
-        Quickshell.execDetached(["hyprctl", "eval", code]);
-    }
-
-    // Lets windows on hidden workspaces draw until windowsSuspended().
-    function wakeWindows(addresses: var): void {
-        const code = HyprlandLogic.wakeWindows(addresses);
-        if (code !== "")
-            Quickshell.execDetached(["hyprctl", "eval", code]);
-    }
-
-    // Has the workspace keys come here in place of switching, until every `owner`
-    // has given them back.
-    function takeWorkspaceKeys(owner: var, taken: bool): void {
-        root._workspaceKeyOwners = HyprlandLogic.holders(root._workspaceKeyOwners, owner, taken);
-        root.workspaceKeysTaken = root._workspaceKeyOwners.length > 0 ? ++root.workspaceKeysSequence : 0;
-        workspaceKeysWriter.request();
-    }
-
     // Tells the binding of a sound key that the press was handled. An unanswered
     // press switches the device without the shell.
     function answerSoundKey(press: int): void {
         Quickshell.execDetached(["hyprctl", "eval", `MinishellSoundKey = ${press}`]);
-    }
-
-    function refreshStyle(): void {
-        styleProbe.request();
-    }
-
-    function updateStyle(text: string): void {
-        try {
-            const style = JSON.parse(text);
-            if (!animationOff.running)
-                root.workspaceAnimation = HyprlandLogic.workspaceAnimation(style.animations, style.options);
-            const windowStyle = HyprlandLogic.windowStyle(style.options);
-            if (JSON.stringify(windowStyle) !== JSON.stringify(root.windowStyle))
-                root.windowStyle = windowStyle;
-        } catch (error) {
-            root.workspaceAnimation = null;
-        }
-    }
-
-    // Hyprland's workspace animation is off for a moment after an instant switch.
-    // An answer from then says nothing about it.
-    Timer {
-        id: animationOff
-        interval: 200
-    }
-
-    // Tells the key bindings through a variable they read. A binding takes the
-    // keys back when it still has the same value a moment after a key.
-    ProbeProcess {
-        id: workspaceKeysWriter
-
-        command: ["hyprctl", "eval", `MinishellTakesWorkspaceKeys = ${root.workspaceKeysTaken || false}`]
-        stdout: StdioCollector {}
-    }
-
-    ProbeProcess {
-        id: styleProbe
-
-        readonly property string script: `printf '{"animations":%s,"options":[' "$(hyprctl -j animations)"
-            separator=
-            for option; do printf '%s%s' "$separator" "$(hyprctl -j getoption "$option")"; separator=,; done
-            printf ']}'`
-
-        command: ["sh", "-c", script, "sh"].concat(HyprlandLogic.styleOptions)
-        stdout: StdioCollector {
-            onStreamFinished: root.updateStyle(text)
-        }
     }
 
     // Urgency can arrive before Hyprland assigns the toplevel to a workspace.
@@ -433,10 +340,8 @@ Singleton {
         target: Hyprland
 
         function onRawEvent(event: HyprlandEvent): void {
-            if (root.coverageEvents.includes(event.name)) {
-                root._suspensionPending = true;
+            if (root.coverageEvents.includes(event.name))
                 root.refreshCoverage();
-            }
 
             if (event.name === "workspacev2") {
                 const parts = event.parse(2);
@@ -449,9 +354,6 @@ Singleton {
             }
 
             if (event.name === "custom") {
-                const number = HyprlandLogic.workspaceKey(event.data);
-                if (number > 0)
-                    root.workspaceKeyPressed(number);
                 const sound = HyprlandLogic.soundKey(event.data);
                 if (sound?.kind === "done")
                     root.soundKeyReleased();
@@ -491,7 +393,6 @@ Singleton {
     }
 
     Component.onCompleted: {
-        workspaceKeysWriter.request();
         Hyprland.refreshMonitors();
         Hyprland.refreshWorkspaces();
         Hyprland.refreshToplevels();

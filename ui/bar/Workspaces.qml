@@ -1,32 +1,22 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import Quickshell
 import qs.services
 import qs.theme
 
 Item {
     id: root
 
-    required property ShellScreen screen
+    // The monitor's MonitorWorkspaces.
+    required property var workspaces
+    // Whether the dot of the workspace on screen does something.
+    property bool currentOpens: false
 
     // The dot of the workspace on screen was clicked.
     signal currentActivated(bool touch)
 
-    readonly property int activeWorkspaceId: HyprlandService.activeWorkspaceIdFor(screen)
-    // split-monitor-workspaces assigns each monitor a contiguous ID block.
-    readonly property int workspaceBase: {
-        const block = Math.floor((Math.max(activeWorkspaceId, 1) - 1) / Theme.workspacesPerMonitor);
-        return block * Theme.workspacesPerMonitor;
-    }
-    readonly property int activeIndex: {
-        const offset = activeWorkspaceId - workspaceBase - 1;
-        return Math.max(0, Math.min(Theme.workspacesPerMonitor - 1, offset));
-    }
-    readonly property int workspaceCount: Theme.workspacesPerMonitor
-    // A workspace without a number is on screen, and the dot of the last one with
-    // a number still shows as active.
-    readonly property bool away: HyprlandService.unnumberedMonitors.includes(screen?.name ?? "")
+    readonly property int activeIndex: workspaces.activeIndex
+    readonly property int workspaceCount: workspaces.count
 
     readonly property int normalSlotWidth: Theme.workspaceDotSize + 2 * Theme.workspaceGap
     readonly property int activeSlotWidth: Theme.workspaceActiveWidth + 2 * Theme.workspaceGap
@@ -35,10 +25,6 @@ Item {
 
     implicitWidth: 2 * Theme.workspacePaddingX + sceneWidth
     implicitHeight: Theme.barHeight
-
-    function workspaceId(index: int): int {
-        return workspaceBase + index + 1;
-    }
 
     function workspaceX(index: int): real {
         const baseX = index * normalSlotWidth;
@@ -59,8 +45,8 @@ Item {
 
             required property int index
 
-            readonly property int workspaceId: root.workspaceId(index)
-            readonly property bool active: workspaceId === root.activeWorkspaceId
+            readonly property int workspaceId: root.workspaces.workspaceId(index)
+            readonly property bool active: workspaceId === root.workspaces.activeId
             // The service discards requests made on an active workspace.
             readonly property bool attention: !slot.active && HyprlandService.isWorkspaceAttention(workspaceId)
             readonly property int attentionRevision: HyprlandService.attentionRevisionFor(workspaceId)
@@ -165,8 +151,10 @@ Item {
 
             required property int index
 
-            readonly property int workspaceId: root.workspaceId(index)
-            readonly property bool active: workspaceId === root.activeWorkspaceId
+            readonly property int workspaceId: root.workspaces.workspaceId(index)
+            readonly property bool active: workspaceId === root.workspaces.activeId
+            // Goes to its workspace, which is not on screen.
+            readonly property bool goes: !active || root.workspaces.away
             readonly property int visualWidth: active ? Theme.workspaceActiveWidth : Theme.workspaceDotSize
 
             x: Theme.workspacePaddingX + root.workspaceX(index) - Theme.workspaceGap
@@ -174,13 +162,13 @@ Item {
             width: visualWidth + 2 * Theme.workspaceGap
             height: root.height
             hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
+            cursorShape: goes || root.currentOpens ? Qt.PointingHandCursor : Qt.ArrowCursor
 
             onClicked: mouse => {
-                if (active && !root.away)
-                    root.currentActivated(mouse.source !== Qt.MouseEventNotSynthesized);
-                else
+                if (goes)
                     HyprlandService.focusWorkspace(workspaceId);
+                else
+                    root.currentActivated(mouse.source !== Qt.MouseEventNotSynthesized);
             }
 
             Behavior on x {

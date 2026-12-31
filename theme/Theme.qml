@@ -24,6 +24,7 @@ Singleton {
     readonly property int clockFontWeight: Config.intValue("clock.fontWeight", 700)
 
     readonly property int workspacesPerMonitor: 5
+    readonly property bool workspacesVisible: Config.boolValue("workspaces.show", true)
     readonly property int workspaceDotSize: Config.intValue("workspaces.dotSize", 9)
     // At least 17 px, so smaller dots do not shrink the bar.
     readonly property int workspaceRowHeight: Math.max(workspaceDotSize, 17)
@@ -35,7 +36,6 @@ Singleton {
     readonly property int workspaceAttentionPulseDuration: Config.intValue("workspaces.attentionPulseDuration", 500)
     readonly property real workspaceOccupiedOpacity: Config.realValue("workspaces.occupiedOpacity", 0.6)
     readonly property real workspaceEmptyOpacity: Config.realValue("workspaces.emptyOpacity", 0.4)
-    readonly property bool workspaceLivePreviews: Config.boolValue("workspaces.livePreviews", false)
     // The size of an empty workspace's dot next to an occupied one.
     readonly property real workspaceEmptyScale: 0.6
 

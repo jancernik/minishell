@@ -23,14 +23,13 @@ LiquidSurface {
     property string barPeekMonitor: ""
     // A fullscreen window covers the top layer, and the bar with it.
     readonly property bool barCovered: HyprlandService.monitorCovered(root.monitorName)
-    // The workspace preview hangs from the bar, so it brings the bar into view.
     readonly property bool barPeekRequested: {
         const chosen = root.barPeekMonitor !== "" && root.barPeekMonitor === root.monitorName;
-        return chosen || workspacePreview.open || workspacePreview.lingering;
+        return chosen || root.addedDrawers.some(host => host.needsBar);
     }
     // A peek only lifts a bar that is out of view, or about to be.
     readonly property bool barPeeking: {
-        const outOfView = root.barHidden || root.barCovered || workspacePreview.growsToFullscreen;
+        const outOfView = root.barHidden || root.barCovered || root.addedDrawers.some(host => host.aboveWindows);
         return root.barPeekRequested && outOfView;
     }
     // Set while the bar is above windows, through the slide out after a peek.
@@ -98,7 +97,18 @@ LiquidSurface {
         }
     }
 
-    // Panels that modules add, as LiquidPanelGroups. A module can come and go at any time.
+    // Drawers that modules hang from the bar, as LiquidDrawerHosts.
+    property var addedDrawers: []
+
+    function addDrawer(host: var): void {
+        root.addedDrawers = [...root.addedDrawers, host];
+    }
+
+    function removeDrawer(host: var): void {
+        root.addedDrawers = root.addedDrawers.filter(added => added !== host);
+    }
+
+    // Panels that modules add, as LiquidPanelGroups. A module can come at any time.
     property var addedPanels: []
     readonly property bool addedPanelOpen: root.addedPanels.some(panels => panels.open)
     readonly property bool addedPanelInView: root.addedPanels.some(panels => panels.open || panels.presented)
@@ -113,12 +123,12 @@ LiquidSurface {
 
     // One panel is open at a time, so `kept` closes the others.
     function closeOthers(kept: var): void {
-        if (kept !== indicatorDrawers)
-            indicatorDrawers.hide();
-        if (kept !== notificationDrawer)
-            notificationDrawer.centerOpen = false;
-        if (kept !== workspacePreview)
-            workspacePreview.hide();
+        for (const drawer of root.barDrawers.filter(drawer => drawer !== kept)) {
+            if (drawer === notificationDrawer)
+                notificationDrawer.centerOpen = false;
+            else
+                drawer.hide();
+        }
         for (const panels of root.addedPanels.filter(added => added !== kept))
             panels.hideRequested();
     }
@@ -228,11 +238,15 @@ LiquidSurface {
 
     // Where the bar ends, which is 0 while it is out of view, for panels that go with it.
     readonly property real barEdge: root.contactY > 0 ? Math.max(0, root.barSlideOffset + root.barHeight) : 0
+    readonly property bool barHovered: barHover.hovered
+    // The width of the workspace dots at the bar's left end, or 0 without them.
+    readonly property real workspaceDotsWidth: workspaceRow.width
     readonly property bool barMoving: barSlideAnimation.running
     readonly property var barShapes: root.barShown ? [bar] : []
     contactY: Theme.barSolid ? root.barHeight : 0
     fullScreenInput: root.addedPanelOpen || root.barDrawers.some(drawer => drawer.dismissal.capturesOutside)
-    readonly property var barDrawers: [indicatorDrawers, notificationDrawer, workspacePreview]
+    readonly property var moduleDrawers: root.addedDrawers.map(host => host.drawer)
+    readonly property var barDrawers: [indicatorDrawers, notificationDrawer, ...root.moduleDrawers]
     maxShapes: 8 - (LiquidRegistry.modalActiveFor(root.monitorName) ? 1 : 0) - (osdPresented ? 1 : 0)
     maxInputRegions: maxShapes
     property var paintedOccluders: []
@@ -315,14 +329,25 @@ LiquidSurface {
             }
         }
 
-        Workspaces {
+        Loader {
             id: workspaceRow
 
+            active: Theme.workspacesVisible
             enabled: !root.barControlOccluded(workspaceRow)
-            screen: root.screen
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
-            onCurrentActivated: touch => workspacePreview.toggleFromPointer(touch)
+            sourceComponent: Workspaces {
+                readonly property var opened: root.addedDrawers.filter(host => host.opensFromWorkspaces)
+
+                workspaces: MonitorWorkspaces {
+                    screen: root.screen
+                }
+                currentOpens: opened.length > 0
+                onCurrentActivated: touch => {
+                    for (const host of opened)
+                        host.currentWorkspaceActivated(touch);
+                }
+            }
         }
 
         Clock {
@@ -378,36 +403,6 @@ LiquidSurface {
         onCenterOpenChanged: {
             if (centerOpen)
                 root.closeOthers(notificationDrawer);
-        }
-    }
-
-    // Where a workspace's picture grows, above the panels and below the bar. It is
-    // the area windows can use, which a hidden bar leaves to them.
-    Item {
-        id: workspaceStage
-        z: 999999
-        y: root.barHidden ? 0 : root.barHeight
-        width: root.width
-        height: root.height - y
-    }
-
-    // Where the workspace being left stays in view, below the panels. LiquidSurface
-    // paints their surfaces at -1000, so this lies deeper and hides none of them.
-    Item {
-        id: workspaceCover
-        z: -1001
-        anchors.fill: workspaceStage
-    }
-
-    WorkspacePreview {
-        id: workspacePreview
-        triggerHovered: barHover.hovered
-        triggers: workspaceRow
-        stage: workspaceStage
-        cover: workspaceCover
-        onOpenChanged: {
-            if (open)
-                root.closeOthers(workspacePreview);
         }
     }
 

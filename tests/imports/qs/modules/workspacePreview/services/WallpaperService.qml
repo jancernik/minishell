@@ -2,7 +2,7 @@ pragma Singleton
 
 import QtQuick
 
-// Stand-in for services/WallpaperService.qml with one image for every monitor.
+// Stand-in for the preview's WallpaperService with one image for every monitor.
 QtObject {
     property url image: ""
 

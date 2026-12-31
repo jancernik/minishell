@@ -2,8 +2,8 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Effects
-import qs.services
-import "../../services/WallpaperLogic.js" as WallpaperLogic
+import qs.modules.workspacePreview.services
+import "services/WallpaperLogic.js" as WallpaperLogic
 
 // The wallpaper of one monitor for pictures of its workspaces. A small copy stays
 // loaded, also blurred for what lies behind transparent windows. The copy at the
@@ -19,7 +19,7 @@ Item {
         const size = WallpaperLogic.copySize(640, root.screenSize.width, root.screenSize.height);
         return Qt.size(size.width, size.height);
     }
-    readonly property var style: HyprlandService.windowStyle
+    readonly property var style: PreviewService.windowStyle
     // Hyprland's blur at this size, in the units of MultiEffect. Both factors are
     // measured against the real blur of a window.
     readonly property int blurReach: Math.round(style.blur * previewSize.width / screenSize.width * 5.6)

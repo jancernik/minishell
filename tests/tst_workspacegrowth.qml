@@ -1,6 +1,6 @@
 import QtQuick
 import QtTest
-import "../ui/drawers"
+import "../modules/workspacePreview"
 
 TestCase {
     id: suite

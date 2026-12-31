@@ -5,6 +5,7 @@ import Quickshell.Io
 import QtQuick
 import qs.services
 import "ModuleList.js" as ModuleList
+import "../services/ConfigLogic.js" as ConfigLogic
 import "../services/Toml.js" as Toml
 
 // Which optional modules run, and what they tell the shell's windows. ShellModules loads
@@ -17,7 +18,8 @@ Singleton {
     readonly property var enabledAtStart: {
         try {
             const document = Toml.parse(startFile.text());
-            return ModuleList.modules.map(module => module.name).filter(name => document[name]?.enabled === true);
+            const on = module => ConfigLogic.lookup(document, module.settings + ".enabled").value === true;
+            return ModuleList.modules.filter(on).map(module => module.name);
         } catch (error) {
             return [];
         }

@@ -42,12 +42,6 @@ ShellRoot {
         return drawer !== null;
     }
 
-    function toggleWorkspaces(screenName: string): bool {
-        const drawer = LiquidRegistry.presentation("shell-workspaces", screenName);
-        drawer?.toggleFromKeyboard();
-        return drawer !== null;
-    }
-
     function toggleBar(): bool {
         barHidden = !barHidden;
         return barHidden;
@@ -311,14 +305,6 @@ ShellRoot {
     }
 
     IpcHandler {
-        target: "workspaces"
-
-        function toggle(screenName: string): bool {
-            return shellRoot.toggleWorkspaces(screenName);
-        }
-    }
-
-    IpcHandler {
         target: "bar"
 
         function toggle(): bool {
@@ -406,12 +392,6 @@ ShellRoot {
                 name: "volumeLimit"
                 description: "Show the volume when it is already at its lowest or highest"
                 onPressed: AudioService.showLimit("output")
-            }
-
-            GlobalShortcut {
-                name: "workspacesToggle"
-                description: "Toggle the minishell workspace preview on the focused monitor"
-                onPressed: shellRoot.toggleWorkspaces("")
             }
 
             GlobalShortcut {
