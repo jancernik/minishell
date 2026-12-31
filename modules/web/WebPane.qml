@@ -3,10 +3,9 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import qs.liquid
-import qs.services
 import qs.theme
 import qs.ui.components
-import "../../services/WebPanelLogic.js" as WebPanelLogic
+import "WebPanelLogic.js" as WebPanelLogic
 
 // One web panel on one monitor: its page, or the reason there is none.
 LiquidDrawerPane {

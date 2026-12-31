@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import qs.services
 import "WebPanelLogic.js" as WebPanelLogic
 
 // The browser of one profile. It shows every page of that profile and starts again
@@ -31,7 +32,7 @@ Scope {
         const directory = `${WebPanels.dataDirectory}/${root.profile}`;
         const options = ["--browser", WebPanels.browser, "--data", directory, "--display", WebPanels.screen.socketName];
         const own = join ? ["--join"] : ["--memory", String(WebPanels.memoryLimit), "--sites", sites];
-        return [Quickshell.shellPath("web/launch.py"), ...options, "--url", page.url, ...own, ...WebPanels.extraArguments];
+        return [Quickshell.shellPath("modules/web/browser/launch.py"), ...options, "--url", page.url, ...own, ...WebPanels.extraArguments];
     }
 
     // Opens the next page that has no window yet.

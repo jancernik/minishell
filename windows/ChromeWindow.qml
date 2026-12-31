@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell.Wayland
 import qs.liquid
+import qs.modules
 import qs.services
 import qs.theme
 import qs.ui
@@ -38,8 +39,8 @@ LiquidSurface {
     // gone. Hyprland keeps showing a surface that came down from the overlay
     // layer meanwhile, so the bar stays out of view on its own.
     property bool barWithheld: false
-    // Set while the surface is above windows for a web panel, so the panel stays in view
-    // when a window turns fullscreen. The bar still goes.
+    // Set while the surface is above windows for a module's panel, so the panel stays in
+    // view when a window turns fullscreen. The bar still goes.
     property bool panelLifted: false
     // Fraction of the bar and its edge corners moved above the screen.
     property real barSlide: 0
@@ -77,7 +78,7 @@ LiquidSurface {
     }
 
     property bool mapped: true
-    visible: root.mapped && !WebPanels.preparing
+    visible: root.mapped && !Modules.preparing
 
     function unmap(): void {
         root.mapped = false;
@@ -88,14 +89,38 @@ LiquidSurface {
         root.mapped = true;
     }
 
-    // The module for web panels came after this window.
     Connections {
-        target: WebPanels
+        target: Modules
 
-        function onScreenChanged(): void {
-            if (WebPanels.screen && root.visible)
+        function onWindowsOutdated(): void {
+            if (root.visible)
                 root.remap();
         }
+    }
+
+    // Panels that modules add, as LiquidPanelGroups. A module can come and go at any time.
+    property var addedPanels: []
+    readonly property bool addedPanelOpen: root.addedPanels.some(panels => panels.open)
+    readonly property bool addedPanelInView: root.addedPanels.some(panels => panels.open || panels.presented)
+
+    function addPanels(panels: var): void {
+        root.addedPanels = [...root.addedPanels, panels];
+    }
+
+    function removePanels(panels: var): void {
+        root.addedPanels = root.addedPanels.filter(added => added !== panels);
+    }
+
+    // One panel is open at a time, so `kept` closes the others.
+    function closeOthers(kept: var): void {
+        if (kept !== indicatorDrawers)
+            indicatorDrawers.hide();
+        if (kept !== notificationDrawer)
+            notificationDrawer.centerOpen = false;
+        if (kept !== workspacePreview)
+            workspacePreview.hide();
+        for (const panels of root.addedPanels.filter(added => added !== kept))
+            panels.hideRequested();
     }
 
     function endRedundantPeek(): void {
@@ -141,12 +166,12 @@ LiquidSurface {
         root.slideBar(root.barHidden ? 1 : 0);
     }
 
-    // Brings the surface above windows while a web panel is on it. Over a fullscreen
+    // Brings the surface above windows while a module's panel is on it. Over a fullscreen
     // window the panel hangs from the screen's edge.
     function syncPanel(): void {
         // A surface that is mapped anew has no size at first, and its panels close for that
         // moment while they stay open.
-        const up = webDrawers.open || webDrawers.presented;
+        const up = root.addedPanelInView;
         if (up === root.panelLifted)
             return;
         root.panelLifted = up;
@@ -199,8 +224,14 @@ LiquidSurface {
         }
     }
 
+    onAddedPanelInViewChanged: root.syncPanel()
+
+    // Where the bar ends, which is 0 while it is out of view, for panels that go with it.
+    readonly property real barEdge: root.contactY > 0 ? Math.max(0, root.barSlideOffset + root.barHeight) : 0
+    readonly property bool barMoving: barSlideAnimation.running
+    readonly property var barShapes: root.barShown ? [bar] : []
     contactY: Theme.barSolid ? root.barHeight : 0
-    fullScreenInput: webDrawers.open || root.barDrawers.some(drawer => drawer.dismissal.capturesOutside)
+    fullScreenInput: root.addedPanelOpen || root.barDrawers.some(drawer => drawer.dismissal.capturesOutside)
     readonly property var barDrawers: [indicatorDrawers, notificationDrawer, workspacePreview]
     maxShapes: 8 - (LiquidRegistry.modalActiveFor(root.monitorName) ? 1 : 0) - (osdPresented ? 1 : 0)
     maxInputRegions: maxShapes
@@ -228,7 +259,6 @@ LiquidSurface {
 
     onFieldShapesChanged: root.updateOccluders()
     onBarOccludersChanged: occlusionToggle.restart()
-    onWebOccludersChanged: occlusionToggle.restart()
     Component.onCompleted: {
         root.updateOccluders();
         root.placeBar(root.barHidden ? 1 : 0);
@@ -238,10 +268,7 @@ LiquidSurface {
     Timer {
         id: occlusionToggle
         interval: 0
-        onTriggered: {
-            bar.layer.enabled = root.barOccluders.length > 0;
-            webDrawers.layer.enabled = root.webOccluders.length > 0;
-        }
+        onTriggered: bar.layer.enabled = root.barOccluders.length > 0
     }
 
     LiquidShape {
@@ -339,11 +366,8 @@ LiquidSurface {
         triggerHovered: barHover.hovered
         triggers: statusIcons
         onOpenChanged: {
-            if (!open)
-                return;
-            notificationDrawer.centerOpen = false;
-            workspacePreview.hide();
-            WebPanels.hide();
+            if (open)
+                root.closeOthers(indicatorDrawers);
         }
     }
 
@@ -352,11 +376,8 @@ LiquidSurface {
         monitorName: root.monitorName
         triggerHovered: barHover.hovered
         onCenterOpenChanged: {
-            if (!centerOpen)
-                return;
-            indicatorDrawers.hide();
-            workspacePreview.hide();
-            WebPanels.hide();
+            if (centerOpen)
+                root.closeOthers(notificationDrawer);
         }
     }
 
@@ -385,49 +406,8 @@ LiquidSurface {
         stage: workspaceStage
         cover: workspaceCover
         onOpenChanged: {
-            if (!open)
-                return;
-            indicatorDrawers.hide();
-            notificationDrawer.centerOpen = false;
-            WebPanels.hide();
-        }
-    }
-
-    // Whether `shape` is painted over a web panel. A page is cut out there.
-    function overWebPanel(shape: var): bool {
-        if (webDrawers.drawers.includes(shape))
-            return false;
-        return webDrawers.drawers.some(drawer => drawer.presented && LiquidGeometry.overlap(shape, drawer.currentRect));
-    }
-
-    readonly property var webOccluders: {
-        return webDrawers.presented ? root.paintedOccluders.filter(shape => root.overWebPanel(shape)) : [];
-    }
-
-    WebDrawers {
-        id: webDrawers
-
-        // Below the bar's drawers, which are at 100 and above.
-        z: 50
-        monitorName: root.monitorName
-        barEdge: root.contactY > 0 ? Math.max(0, root.barSlideOffset + root.barHeight) : 0
-        barMoving: barSlideAnimation.running
-        layer.enabled: false
-        layer.effect: LiquidBarMask {
-            // The bar comes first, for the joins of what hangs from it.
-            shapes: root.barShown ? [bar, ...root.webOccluders] : root.webOccluders
-            sceneSize: Qt.vector2d(root.width, root.height)
-            screenRadii: Qt.vector4d(ScreenShape.radius, ScreenShape.radius, ScreenShape.radius, ScreenShape.radius)
-            screenBleed: ScreenShape.fieldBleed
-        }
-        onPresentedChanged: root.syncPanel()
-        onOpenChanged: {
-            root.syncPanel();
-            if (!open)
-                return;
-            indicatorDrawers.hide();
-            notificationDrawer.centerOpen = false;
-            workspacePreview.hide();
+            if (open)
+                root.closeOthers(workspacePreview);
         }
     }
 
@@ -446,11 +426,13 @@ LiquidSurface {
         onPressed: mouse => {
             const capturing = root.barDrawers.filter(drawer => drawer.dismissal.capturesOutside);
             const position = Qt.point(mouse.x, mouse.y);
-            const overDrawer = webDrawers.covers(position) || capturing.some(drawer => drawer.covers(position));
+            const overAdded = root.addedPanels.some(panels => panels.covers(position));
+            const overDrawer = overAdded || capturing.some(drawer => drawer.covers(position));
             mouse.accepted = !overDrawer && mouse.y >= bar.y + bar.height;
             if (!mouse.accepted)
                 return;
-            WebPanels.hide();
+            for (const panels of root.addedPanels)
+                panels.hideRequested();
             for (const drawer of capturing.filter(drawer => drawer.dismissal.clickCloses || drawer.typing)) {
                 if (drawer === notificationDrawer)
                     notificationDrawer.dismiss();

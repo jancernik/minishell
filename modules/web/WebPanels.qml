@@ -4,11 +4,13 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import qs.modules
+import qs.services
 import "WebPanelLogic.js" as WebPanelLogic
 
 // The web panels in web.panels: their pages, the browsers that draw them and which one
 // is open. One panel is open at a time, on one monitor. The drawers on that monitor
-// show it. Nothing runs while no panel is configured.
+// show it. Without a configured panel no browser runs and nothing is built.
 Singleton {
     id: root
 
@@ -34,12 +36,6 @@ Singleton {
     readonly property var pages: pageModel.instances
     readonly property var browsers: browserModel.instances
 
-    // The windows that show pages wait for this. They can only share their pictures with
-    // each other when the module is there first. The settings are read too late to tell
-    // whether there are panels, so the file is asked. A build takes longer than anyone
-    // would wait for the bar, so then the windows are created again after it.
-    property bool preparing: root.enabled && /^\s*\[web\.panels\./m.test(configFile.text())
-
     // The open panel and its monitor, or empty.
     property string current: ""
     property string monitor: ""
@@ -58,10 +54,6 @@ Singleton {
     property string _nameBefore: ""
     property string _monitorBefore: ""
     property double _heldAt: 0
-
-    // Makes the shell load the pages.
-    function initialize(): void {
-    }
 
     function page(name: string): var {
         return root.pages.find(page => page.name === name) ?? null;
@@ -147,20 +139,6 @@ Singleton {
         builder.running = true;
     }
 
-    FileView {
-        id: configFile
-
-        path: Config.userConfigPath
-        blockLoading: true
-        printErrors: false
-    }
-
-    Timer {
-        interval: 1000
-        running: root.preparing
-        onTriggered: root.preparing = false
-    }
-
     // The compiled module fits the installed Qt now.
     function createScreen(): void {
         const component = Qt.createComponent("WebScreen.qml");
@@ -179,7 +157,8 @@ Singleton {
                 return;
             root.screenError = "";
             root.screen = screen;
-            root.preparing = false;
+            // Windows can only share the pictures of pages when they come after the screen.
+            Modules.prepared("web", true);
         };
         screen.outputChanged.connect(ready);
         ready();
@@ -249,13 +228,28 @@ Singleton {
     Component.onCompleted: {
         if (root.configured && !builder.running)
             root.build();
+        root.skipPreparing();
+    }
+
+    // Nothing has to come before the windows without a panel.
+    function skipPreparing(): void {
+        if (Config.configReady && Config.schemaReady && !root.configured)
+            Modules.prepared("web", false);
+    }
+
+    Connections {
+        target: Config
+
+        function onRevisionChanged(): void {
+            Qt.callLater(root.skipPreparing);
+        }
     }
 
     // The module uses Qt's private interfaces, so an update of Qt needs a new one.
     Process {
         id: builder
 
-        command: [Quickshell.shellPath("native/build.sh"), "--if-needed"]
+        command: [Quickshell.shellPath("modules/web/native/build.sh"), "--if-needed"]
         stderr: StdioCollector {
             id: buildErrors
         }

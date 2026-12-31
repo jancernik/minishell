@@ -1,5 +1,5 @@
 import QtTest
-import "../services/WebPanelLogic.js" as WebPanelLogic
+import "../modules/web/WebPanelLogic.js" as WebPanelLogic
 
 TestCase {
     name: "WebPanelLogic"

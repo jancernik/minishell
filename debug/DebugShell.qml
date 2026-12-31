@@ -9,7 +9,7 @@ import qs.services
 // modal previews, and the floating debug panel.
 Scope {
     Variants {
-        model: LiquidRegistry.surfaces.filter(surface => surface.surfaceNamespace === "minishell-chrome")
+        model: LiquidRegistry.chromes
 
         DebugChrome {}
     }

@@ -33,7 +33,7 @@ existing_files() {
 }
 
 # qmlformat does not read the scripts that run in a browser.
-mapfile -t qml_files < <(existing_files '*.qml' '*.js' ':!web')
+mapfile -t qml_files < <(existing_files '*.qml' '*.js' ':!modules/web/browser')
 mapfile -t shell_files < <(existing_files '*.sh')
 
 status=0

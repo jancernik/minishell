@@ -31,6 +31,8 @@ Singleton {
         return [...duplicates];
     }
 
+    // The surface with the bar and its panels on each monitor.
+    readonly property var chromes: root.surfaces.filter(surface => surface.surfaceNamespace === "minishell-chrome")
     readonly property bool anyModalActive: root.surfaces.some(surface => surface.isModalSurface && surface.modalActive)
     readonly property bool modalBackdropRequested: {
         return root.surfaces.some(surface => surface.isModalSurface && surface.requestedOpen);
@@ -58,6 +60,10 @@ Singleton {
     // See LiquidSurface.monitorName.
     function monitorName(surface: var): string {
         return surface?.monitorName ?? "";
+    }
+
+    function chromeFor(monitor: string): var {
+        return root.chromes.find(surface => root.monitorName(surface) === monitor) ?? null;
     }
 
     function surfaceFor(screenName = ""): var {

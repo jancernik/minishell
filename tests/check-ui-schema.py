@@ -77,6 +77,9 @@ for path, setting in settings.items():
     for dependency in [dependencies] if isinstance(dependencies, str) else dependencies:
         parent = settings[dependency]["x-ui"]
         assert settings[dependency]["type"] == "boolean", f"{path} depends on non-boolean {dependency}"
+        # Entries that the user names fill a section of their own.
+        if "additionalProperties" in setting:
+            continue
         assert (parent.get("page"), parent.get("section")) == (ui["page"], ui["section"]), (
             f"{path} depends on {dependency} in another section"
         )

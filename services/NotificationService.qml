@@ -59,6 +59,15 @@ Singleton {
 
     // Clear all ran, from the center, IPC or a shortcut.
     signal cleared
+
+    // Functions of modules that open what they show of a site, such as "chat.example.com",
+    // and return whether they have it.
+    property var siteOpeners: []
+
+    function addSiteOpener(open: var): void {
+        root.siteOpeners = [...root.siteOpeners, open];
+    }
+
     property var pendingPresents: []
 
     property real lastTime: 0
@@ -269,9 +278,10 @@ Singleton {
     }
 
     // Quickshell sends no activation token, so the sender's window is
-    // focused through Hyprland. A site with a web panel has it opened instead.
+    // focused through Hyprland, unless a module shows the sending site itself.
     function focusApp(desktopEntry: string, appName: string, origin: string): void {
-        if (WebPanels.showSite(NotificationLogic.siteHost(origin)))
+        const site = NotificationLogic.siteHost(origin);
+        if (site !== "" && root.siteOpeners.some(open => open(site)))
             return;
         focusProbe.names = [desktopEntry, appName];
         focusProbe.origin = origin;
@@ -289,12 +299,6 @@ Singleton {
         const command = NotificationLogic.soundCommand(notification.hints, fallback);
         if (command)
             Quickshell.execDetached(command);
-    }
-
-    // Restarts the shell once the setting that turned the module off is saved,
-    // so the restarted shell reads it.
-    function restartShell(): void {
-        Quickshell.execDetached([Quickshell.shellDir + "/run.sh", "--restart"]);
     }
 
     // Icons and images saved as files, such as a browser's temporary site
@@ -452,18 +456,8 @@ Singleton {
         }
     }
 
-    Timer {
-        id: restartTimer
-
-        interval: 200
-        repeat: true
-        running: root.serverStarted && !root.enabled
-        onTriggered: {
-            if (Config.dirty || Config.saving || Config.saveQueued)
-                return;
-            stop();
-            root.restartShell();
-        }
+    SavedRestart {
+        wanted: root.serverStarted && !root.enabled
     }
 
     onHistoryLimitChanged: saveTimer.restart()

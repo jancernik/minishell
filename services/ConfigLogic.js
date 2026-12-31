@@ -362,6 +362,14 @@ function inferControl(specification, ui) {
     return "string";
 }
 
+// The paths in a schema part's `dependsOn`, which is one path or a list of them.
+function schemaDependencies(ui, path) {
+    const paths = ui.dependsOn === undefined ? [] : [].concat(ui.dependsOn);
+    if (paths.some(dependency => typeof dependency !== "string"))
+        throw new Error(`Schema dependsOn for ${path} must be a path or a list of paths.`);
+    return paths;
+}
+
 // The tables under `path` that the user names, each with the same fields.
 function namedCollection(specification, path, categoryId) {
     const entry = specification.additionalProperties;
@@ -381,6 +389,7 @@ function namedCollection(specification, path, categoryId) {
     return {
         path: path,
         category: categoryId,
+        dependsOn: schemaDependencies(ui, path),
         title: String(specification.title || path),
         page: ui.page ?? "",
         section: ui.section ?? "",
@@ -435,9 +444,6 @@ function collectSettings(properties, prefix, categoryId, output, map, collection
         for (const keyword of ["unit", "page", "section", "card", "group", "keywords"])
             if (ui[keyword] !== undefined && typeof ui[keyword] !== "string")
                 throw new Error(`Schema UI ${keyword} for ${path} must be a string.`);
-        const dependsOn = ui.dependsOn === undefined ? [] : [].concat(ui.dependsOn);
-        if (dependsOn.some(dependency => typeof dependency !== "string"))
-            throw new Error(`Schema dependsOn for ${path} must be a path or a list of paths.`);
         for (const keyword of ["minimum", "maximum", "minLength", "maxLength"])
             if (specification[keyword] !== undefined && typeof specification[keyword] !== "number")
                 throw new Error(`Schema ${keyword} for ${path} must be numeric.`);
@@ -469,7 +475,7 @@ function collectSettings(properties, prefix, categoryId, output, map, collection
             group: ui.group ?? "",
             keywords: ui.keywords ?? "",
             defaultsToName: ui.defaultsToName === true,
-            dependsOn: dependsOn,
+            dependsOn: schemaDependencies(ui, path),
             order: ui.order === undefined ? 0 : Number(ui.order),
             control: inferControl(specification, ui),
             enumValues: Array.isArray(specification.enum) ? clone(specification.enum) : [],
@@ -573,15 +579,12 @@ function collectPages(ui, visibleSettings, collections, map) {
         const page = result.find(candidate => candidate.id === item.page);
         return page !== undefined && page.sections.some(section => section.id === item.section);
     };
-    for (const collection of collections)
-        if (!isPlaced(collection))
-            throw new Error(`Schema entries of ${collection.path} are not placed on a known page and section.`);
-    for (const setting of visibleSettings) {
-        if (!isPlaced(setting))
-            throw new Error(`Schema setting ${setting.path} is not placed on a known page and section.`);
-        for (const dependency of setting.dependsOn)
+    for (const part of [...collections, ...visibleSettings]) {
+        if (!isPlaced(part))
+            throw new Error(`Schema setting ${part.path} is not placed on a known page and section.`);
+        for (const dependency of part.dependsOn)
             if (map[dependency]?.type !== "boolean")
-                throw new Error(`Schema dependency ${dependency} of ${setting.path} must be a boolean setting.`);
+                throw new Error(`Schema dependency ${dependency} of ${part.path} must be a boolean setting.`);
     }
     return result;
 }

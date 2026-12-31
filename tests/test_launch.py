@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-WEB = Path(__file__).resolve().parent.parent / "web"
+WEB = Path(__file__).resolve().parent.parent / "modules/web/browser"
 RECORD = """#!/usr/bin/env python3
 import json, os, sys
 from pathlib import Path

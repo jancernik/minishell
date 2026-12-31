@@ -731,6 +731,16 @@ TestCase {
                 }));
     }
 
+    function test_entriesDependOnABooleanSetting() {
+        const schema = JSON.parse(readSchema());
+        const panels = schema.properties.web.properties.panels;
+        const parsed = ConfigLogic.parseSchema(JSON.stringify(schema), false).collections[0];
+        compare(parsed.dependsOn, ["web.enabled"]);
+        panels["x-ui"].dependsOn = "web.browser";
+        const message = schemaError(JSON.stringify(schema));
+        verify(message.includes("must be a boolean setting"), message);
+    }
+
     function test_invalidSettingsAreRejected(data) {
         const message = schemaError(schemaWith(data.specification));
         verify(message.includes(data.message), message);

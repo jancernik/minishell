@@ -7,6 +7,7 @@ import qs.services
 import qs.theme
 import qs.ui.components
 import "../../services/ConfigLogic.js" as ConfigLogic
+import "SettingsModel.js" as SettingsModel
 
 // The entries of a collection, such as the web panels: a row for each that opens to its
 // settings, and one that adds another.
@@ -17,6 +18,9 @@ Column {
     required property SettingsColorPicker picker
     property UiTokens tokens: UiPalette
     readonly property var collection: section.collection
+    readonly property bool available: {
+        return Config.canEdit && SettingsModel.dependencyMet(root.collection, path => Config.value(path, false));
+    }
     readonly property var required: root.collection.fields.filter(field => field.required)
 
     // The entry that was just renamed, whose row stays open.
@@ -44,6 +48,7 @@ Column {
     Column {
         width: parent.width
         spacing: UiMetrics.rowGap
+        enabled: root.available
 
         // The rows below one that is added or removed slide into place.
         move: Transition {

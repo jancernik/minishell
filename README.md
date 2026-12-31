@@ -147,9 +147,12 @@ hl.bind("SUPER + 1", go_or_show("1"))
 
 ### Web panels
 
-A web panel shows a website in a panel that grows out of a screen edge. The page stays loaded while the panel is closed, so it opens at once, keeps its state and can notify. Settings → Web panels adds, changes, renames and removes them, or `config.toml` does. Nothing extra runs while there are none.
+A web panel shows a website in a panel that grows out of a screen edge. The page stays loaded while the panel is closed, so it opens at once, keeps its state and can notify. They are off until you turn them on, and until then no part of them is loaded. Settings → Web panels has the switch and adds, changes, renames and removes panels, or `config.toml` does. Turning them off restarts the shell and keeps the panels in the settings.
 
 ```toml
+[web]
+enabled = true
+
 [web.panels.chat]
 url = "https://chat.example.com"
 edge = "top"       # top, bottom, left or right
@@ -179,7 +182,7 @@ One panel is open at a time. Opening another one, an indicator's panel, the noti
 
 A link to another site that asks for a new tab opens in the desktop's browser, and any other link stays in the panel. A window of its own, such as one to log in, shows over the page. A click on a page's notification opens its panel. Menus, file windows and questions of the browser appear inside the panel. A page that goes fullscreen, such as a video, fills the panel.
 
-Web panels need a browser based on Chromium, `chromium` by default, and a small compiled part. The shell builds that itself at its first start and after an update of Qt, in about ten seconds, with `gcc`, `pkg-config`, `wayland-protocols`, `qt6-wayland` and `qt6-declarative`. A panel says so when the browser is missing or the build fails. With `xdg-dbus-proxy` the browser's file window opens inside the panel, and with systemd each browser has a memory limit of its own, `memoryLimit` under `[web]`.
+Web panels need a browser based on Chromium, `chromium` by default, and a small compiled part. The shell builds that itself when the first panel is added and after an update of Qt, in about ten seconds, with `gcc`, `pkg-config`, `wayland-protocols`, `qt6-wayland` and `qt6-declarative`. A panel says so when the browser is missing or the build fails. With `xdg-dbus-proxy` the browser's file window opens inside the panel, and with systemd each browser has a memory limit of its own, `memoryLimit` under `[web]`.
 
 The browsers keep their data in `~/.local/share/minishell-web`, apart from any other browser. Removing a panel leaves its data there. Styles and scripts for a single site go into `~/.config/minishell/web/`, named after the site, such as `chat.example.com.css`. A browser reads them when it starts. They and the links to other sites need an extension, which Google's own builds of Chrome do not load, and in Brave links to other sites open inside the panel, so Chromium is the better choice. Browsers cannot read each other's logins, so changing the browser means logging in again.
 

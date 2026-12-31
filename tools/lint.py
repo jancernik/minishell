@@ -25,7 +25,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 QT_QML = Path(os.environ.get("QT_QML_DIR", "/usr/lib/qt6/qml"))
-SKIPPED_DIRS = {".git", "tests", "tools", "config", "design", "native", "web"}
+SKIPPED_DIRS = {".git", "tests", "tools", "config", "design", "native", "browser"}
 
 
 def find_tool(name):
@@ -103,7 +103,7 @@ def describe_native_modules(target):
     module_dir = target / "MinishellWebHost"
     module_dir.mkdir(parents=True)
     for name in ("qmldir", "plugins.qmltypes"):
-        shutil.copyfile(ROOT / "native/webhost" / name, module_dir / name)
+        shutil.copyfile(ROOT / "modules/web/native/webhost" / name, module_dir / name)
 
 
 def run_qmllint(qmllint, files, imports, report):

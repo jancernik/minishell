@@ -29,4 +29,4 @@ shaders:
 	shaders/build.sh
 
 native:
-	native/build.sh
+	modules/web/native/build.sh

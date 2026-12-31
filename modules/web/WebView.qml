@@ -4,7 +4,6 @@ import MinishellWebHost
 import QtQuick
 import QtWayland.Compositor
 import QtWayland.Compositor.XdgShell
-import qs.services
 import qs.theme
 
 // A page of the browser and the browser's own windows over it, while one monitor shows

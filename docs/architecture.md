@@ -14,7 +14,7 @@ Every visible part of the shell is a Wayland surface of its own, created through
 | OSD (`minishell-osd`) | overlay | full screen | while a readout shows |
 | critical notifications (`minishell-notifications`) | overlay | full screen | while one shows over a fullscreen window |
 | modal host (`minishell-modal`) | overlay | full screen | while a modal is open |
-| outside of web panels (`minishell-web-outside`) | overlay | full screen below the bar | while web panels are configured; takes a click only while one is open on another monitor |
+| outside of web panels (`minishell-web-outside`) | overlay | full screen below the bar | while the web module has panels; takes a click only while one is open on another monitor |
 
 The settings window is an ordinary window. A hidden surface releases its graphics device, so the OSD, critical notification and modal hosts cost nothing while idle. Every mapped surface costs a render thread and graphics resources whatever its size, so the two corners of an edge share one strip, transparent and click-through between them.
 
@@ -60,33 +60,58 @@ Qt Quick redraws a whole window whenever anything in it changes, and the chrome 
 
 `SoundPicker` keeps the sound device stepped to while a key is held, and `AudioService` hears of it when the key is let go. `OsdDrawer` holds one `DeviceSwitcher` pane per direction of sound beside its snapshot panes. The pane is live, has no input region like the other readouts, and has no timer of its own to close: it leaves once the key is let go and the mark has reached the picked device.
 
-## Web panels
+## Modules
 
-The shell is a small Wayland compositor for the browsers of its web panels. A page is a surface of the browser, drawn as an item in the chrome window like any other content, so it moves, fades and is cut off with the panel.
+A module is an optional part of the shell with a folder of its own in `modules/`. It holds everything of the feature: its QML, scripts and compiled parts. The rest of the shell works without it and never names what is in it. A module is off until the setting `enabled` in its table is true, and while it is off none of its files are compiled and nothing of it is created, built or run. Quickshell only lists the files of the folder.
 
 | part | role |
 | --- | --- |
-| `native/webhost/` | the QML module `MinishellWebHost`: the compositor, its one screen, keyboard, pointer, clipboard and cursors |
-| `services/WebPanels.qml` | which panel is open and where, the shortcuts' behavior, and building the module |
-| `services/WebScreen.qml` | the module's use from QML, loaded only once it is built |
-| `services/WebBrowser.qml` | one browser process per profile, its restarts |
-| `services/WebPage.qml` | the window of one page and its size |
-| `ui/drawers/WebDrawers.qml` and below | a drawer for each used edge, a pane for each panel, and the view of a page |
-| `web/` | the script that starts a browser, its extension and the fixes for single sites |
+| `modules/ModuleList.js` | the modules there are, with the file that starts each |
+| `modules/ShellModules.qml` | loads the modules that are on |
+| `modules/Modules.qml` | what modules and windows have to know of each other at the start |
+| `modules/<name>/` | one module |
 
-The module uses private interfaces of Qt and has to be built for the installed version, so `native/build.sh --if-needed` runs before it is loaded. A shell without panels never builds or loads it.
+A module that is turned on loads into the running shell. One that is turned off restarts the shell once the setting is saved (`SavedRestart`), because singletons and compiled parts stay loaded until the process ends.
+
+A module reaches the rest through what it offers to any module:
+
+- `LiquidRegistry.chromes` has the chrome window of each monitor. A `LiquidPanelGroup` adds panels to one, and the window treats them like its own: one panel is open at a time, a click outside closes it, it stays above fullscreen windows, and it is cut out where something else lies over it.
+- `NotificationService.addSiteOpener()` lets a module open what it shows of the site that sent a notification.
+- A module with `beforeWindows` makes the bar wait until it calls `Modules.prepared()`, for up to a second. The settings are read too late for that, so `Modules` reads the switches from the file itself.
+- Windows of its own, IPC targets and shortcuts are declared in the module.
+
+Settings are the exception. They stay in `config/schema.json`, so that a module can be found and turned on while it is off.
+
+`tests/test_modules.py` fails when a file outside a module uses one of its types. `debug/` is loaded in the same way, by the environment and not by a setting.
+
+## Web panels
+
+The module `modules/web/`. The shell is a small Wayland compositor for the browsers of its web panels. A page is a surface of the browser, drawn as an item in the chrome window like any other content, so it moves, fades and is cut off with the panel.
+
+| part | role |
+| --- | --- |
+| `WebModule.qml` | starts the module, with its windows, IPC target and shortcuts |
+| `native/webhost/` | the QML module `MinishellWebHost`: the compositor, its one screen, keyboard, pointer, clipboard and cursors |
+| `WebPanels.qml` | which panel is open and where, the shortcuts' behavior, and building the module |
+| `WebScreen.qml` | the module's use from QML, loaded only once it is built |
+| `WebBrowser.qml` | one browser process per profile, its restarts |
+| `WebPage.qml` | the window of one page and its size |
+| `WebDrawers.qml` and below | a drawer for each used edge, a pane for each panel, and the view of a page |
+| `browser/` | the script that starts a browser, its extension and the fixes for single sites |
+
+`MinishellWebHost` uses private interfaces of Qt and has to be built for the installed version, so `native/build.sh --if-needed` runs before it is loaded. Without a panel it is neither built nor loaded.
 
 - The nested screen belongs to no window and stays for the whole session. Chromium ends when a screen goes away while it binds it, so pages must not get a screen per monitor. The window that shows a page drives the screen's frame clock, which gives the page the monitor's refresh rate.
 - Qt looks for a screen that belongs to the window an item is in. It finds none, so `WebView` hands the screen to each view, and to the menus and questions that a browser opens over its page. A surface without a screen gets no picture.
 - A view exists only while its panel can be seen. A hidden page gets no frame events, so it stops drawing. Only the open page is told that it is active, which lets the others notify.
 - A panel can open on one monitor while it still closes on another. The new view becomes the one whose frames the page waits for, and the old one keeps its last picture.
-- Qt keeps one texture for each picture of a page, so the windows of all monitors have to share theirs. The module sets that up, and only for windows created after it. The chrome windows therefore wait for it at the start, for up to a second, and are mapped anew when it was built later than that. This needs OpenGL, the default.
+- Qt keeps one texture for each picture of a page, so the windows of all monitors have to share theirs. `MinishellWebHost` sets that up, and only for windows created after it. The chrome windows therefore wait for it at the start, for up to a second, and are mapped anew when it was built later than that. This needs OpenGL, the default.
 - Chromium names its windows after the address they were started with, and `WebBrowser.take()` gives a window to the page it was asked for by that. A browser is asked for one page at a time, so a window whose name was written another way still finds its page.
 - `end()` closes the browsers' windows and waits for up to three seconds before the shell goes. Browsers write down new logins only when they end in order.
 - Quickshell still uses a layer surface after telling its window a new size, so `ChromeWindow.remap()` never unmaps it from within a change of size.
 - `followFocus()` keeps the nested screen's keyboard on the page that has the shell's. The session's clipboard is read when a page gets the keyboard, and never before, because reading it makes the shell wait for the program that copied.
-- The module moves what is dragged out of a page itself. Qt's items would look for the target on a screen of their window, and there is none. Qt speaks version 1 of that protocol, which cannot say what a drop may do, so a browser refuses drops inside a page.
-- What a browser starts itself, such as a mail program, goes through `web/bin/xdg-open`, which runs it on the session's screen.
+- `MinishellWebHost` moves what is dragged out of a page itself. Qt's items would look for the target on a screen of their window, and there is none. Qt speaks version 1 of that protocol, which cannot say what a drop may do, so a browser refuses drops inside a page.
+- What a browser starts itself, such as a mail program, goes through `browser/bin/xdg-open`, which runs it on the session's screen.
 - A browser that ends is started again after a growing delay. After four quick ends in a row it stays off until its panel is opened.
 - A panel under a notification or an indicator's drawer is cut out where that lies over it, with the joins to the bar. The pages are drawn above the liquid field, so they would cover it otherwise.
 - The volume readout and the critical notifications are `RaisedSurface`s: when a panel opens, they are mapped again to lie above the chrome.

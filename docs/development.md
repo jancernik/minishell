@@ -23,7 +23,7 @@ Run `make check` before committing. It runs three steps, each also available as 
 - `make lint` runs `qmllint` on every QML file, including the tests, `shellcheck` on the shell scripts and `ruff` on the Python scripts.
 - `make test` runs `tests/run.sh`.
 
-`make native` builds the compiled part for web panels, which the shell otherwise does itself when it is needed. `native/webhost/plugins.qmltypes` describes its types to `qmllint` and is written by hand, so update it with the C++ code.
+`make native` builds the compiled part of the web module, which the shell otherwise does itself when it is needed. `modules/web/native/webhost/plugins.qmltypes` describes its types to `qmllint` and is written by hand, so update it with the C++ code.
 
 `make test-live` runs the live test with the hotplug checks, and `make shaders` rebakes the shaders.
 
@@ -78,6 +78,17 @@ Tables that the user names, such as `[web.panels.chat]`, are an object with `add
 1. Add a leaf to `config/schema.json` with `type`, `default`, `title`, and `description`.
 2. Place it with `x-ui` `page` and `section`, and add optional constraints and metadata such as `step`, `decimals`, `unit`, `optionLabels`, `card`, or `dependsOn`.
 3. Read it from QML with `Config.boolValue`, `intValue`, `realValue`, or `stringValue`, usually through `Theme.qml`.
+
+### Add a module
+
+A new feature that someone could do without is a module, so that it costs nothing while it is off. [Modules](architecture.md#modules) describes how they work.
+
+1. Create `modules/<name>/` with a `<Name>Module.qml` that starts everything.
+2. Add it to `modules/ModuleList.js`, and import the folder in `modules/ShellModules.qml`.
+3. Add a table with the module's name to `config/schema.json`. It needs a boolean `enabled` with the default `false`, first on its settings page. The other settings in that section get `"dependsOn": "<name>.enabled"`.
+4. Keep everything that only the module uses in its folder. When it needs something from the shell that is not there yet, add it in a form that any module could use, without the module's name.
+
+`tests/test_modules.py` checks the list, the setting and that nothing outside the folder uses its types.
 
 ## UI components
 

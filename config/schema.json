@@ -115,13 +115,13 @@
         "icon": "web",
         "sections": [
           {
+            "id": "general",
+            "title": "General"
+          },
+          {
             "id": "panels",
             "title": "Panels",
             "layout": "entries"
-          },
-          {
-            "id": "browser",
-            "title": "Browser"
           }
         ]
       },
@@ -1286,6 +1286,18 @@
         "order": 50
       },
       "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": false,
+          "title": "Web panels",
+          "description": "Load web panels. While this is off, no part of them is loaded, built or run. Turning it off restarts the shell to free what they used.",
+          "x-ui": {
+            "page": "web",
+            "section": "general",
+            "order": 1,
+            "keywords": "module"
+          }
+        },
         "browser": {
           "type": "string",
           "default": "chromium",
@@ -1294,7 +1306,8 @@
           "description": "The command of the browser that shows the pages. It has to be based on Chromium. Google Chrome works without the fixes for single sites. Google Chrome and Brave keep links to other sites in the panel.",
           "x-ui": {
             "page": "web",
-            "section": "browser",
+            "section": "general",
+            "dependsOn": "web.enabled",
             "order": 10
           }
         },
@@ -1307,7 +1320,8 @@
           "description": "The memory in GiB that one browser can use before its pages are ended. Takes effect when the browser starts. Needs systemd.",
           "x-ui": {
             "page": "web",
-            "section": "browser",
+            "section": "general",
+            "dependsOn": "web.enabled",
             "order": 20,
             "unit": "GiB"
           }
@@ -1318,6 +1332,7 @@
           "x-ui": {
             "page": "web",
             "section": "panels",
+            "dependsOn": "web.enabled",
             "icon": "web",
             "entryTitle": "panel",
             "entryDetail": "quickshell:web-{name}"

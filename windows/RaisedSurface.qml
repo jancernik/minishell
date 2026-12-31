@@ -5,19 +5,19 @@ import Quickshell.Wayland
 import qs.liquid
 import qs.services
 
-// A surface above fullscreen windows and web panels, mapped only while it is `wanted`.
+// A surface above fullscreen windows and the panels of modules, mapped only while it is `wanted`.
 LiquidSurface {
     id: root
 
     property bool wanted: false
     // Off for a moment, to be mapped above the others.
     property bool raising: false
-    readonly property bool besidePanel: WebPanels.current !== "" && WebPanels.monitor === root.monitorName
+    readonly property bool besidePanel: LiquidRegistry.chromeFor(root.monitorName)?.panelLifted ?? false
 
     surfaceLayer: WlrLayer.Overlay
     visible: root.wanted && !root.raising
 
-    // A web panel brings the chrome to this layer, where the surface that came last lies
+    // An open panel brings the chrome to this layer, where the surface that came last lies
     // on top.
     onBesidePanelChanged: {
         if (root.besidePanel && root.visible)

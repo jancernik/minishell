@@ -3,7 +3,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import qs.liquid
-import qs.services
 
 // The web panels on one edge of one monitor, centered along it. WebPanels decides
 // which one is open, and a switch between two of them changes the same panel.
