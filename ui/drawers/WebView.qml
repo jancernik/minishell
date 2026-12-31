@@ -2,6 +2,8 @@ pragma ComponentBehavior: Bound
 
 import MinishellWebHost
 import QtQuick
+import QtWayland.Compositor
+import QtWayland.Compositor.XdgShell
 import qs.services
 import qs.theme
 
@@ -56,24 +58,43 @@ Item {
                 view.setPrimary();
         }
 
-        function keepInside(popup: Item): void {
-            popup.x = Math.max(-view.x, Math.min(popup.x, root.width - view.x - popup.width));
-            popup.y = Math.max(-view.y, Math.min(popup.y, root.height - view.y - popup.height));
+        // Puts a popup where the browser asked for it, but inside the panel. Its frame
+        // leaves out the shadow around it. Qt looks for a screen that belongs to this
+        // window, and there is none. A popup without one has neither a picture nor a place.
+        function place(popup: ShellSurfaceItem): void {
+            const surface = popup.shellSurface as XdgSurface;
+            const menu = surface?.popup;
+            if (!menu)
+                return;
+            if (!popup.output)
+                popup.output = WebPanels.screen?.output ?? null;
+            const frame = surface.windowGeometry;
+            const base = menu.parentXdgSurface.windowGeometry;
+            const corner = popup.parent.mapToItem(root, 0, 0);
+            const x = corner.x + base.x + menu.unconstrainedPosition.x;
+            const y = corner.y + base.y + menu.unconstrainedPosition.y;
+            popup.x = Math.max(0, Math.min(x, root.width - frame.width)) - corner.x - frame.x;
+            popup.y = Math.max(0, Math.min(y, root.height - frame.height)) - corner.y - frame.y;
         }
 
-        function watchPopups(): void {
-            const popups = [...view.children].filter(child => child.shellSurface);
+        // Follows the popups of `parent`, and theirs.
+        function watchPopups(parent: Item): void {
+            view.watchedPopups = view.watchedPopups.filter(popup => popup);
+            const popups = [...parent.children].filter(child => child instanceof ShellSurfaceItem);
             for (const popup of popups.filter(popup => !view.watchedPopups.includes(popup))) {
-                const check = () => view.keepInside(popup);
-                for (const change of [popup.xChanged, popup.yChanged, popup.widthChanged, popup.heightChanged])
-                    change.connect(check);
-                check();
+                view.watchedPopups.push(popup);
+                // A menu closes when the page loses the keyboard to it.
+                popup.focusOnClick = false;
+                const place = () => view.place(popup);
+                for (const change of [popup.xChanged, popup.yChanged, popup.outputChanged])
+                    change.connect(place);
+                popup.shellSurface.windowGeometryChanged.connect(place);
+                popup.childrenChanged.connect(() => Qt.callLater(view.watchPopups, popup));
+                place();
             }
-            view.watchedPopups = popups;
         }
 
         output: WebPanels.screen.output
-        // Qt looks for a screen that belongs to this window, and there is none.
         onOutputChanged: {
             if (!view.output)
                 view.output = WebPanels.screen?.output ?? null;
@@ -81,7 +102,7 @@ Item {
         // The panel moves, not the browser's window.
         moveItem: Item {}
         bufferLocked: root.elsewhere
-        onChildrenChanged: Qt.callLater(view.watchPopups)
+        onChildrenChanged: Qt.callLater(view.watchPopups, view)
         Component.onCompleted: {
             view.lead();
             WebPanels.screen.giveCursorTo(view);

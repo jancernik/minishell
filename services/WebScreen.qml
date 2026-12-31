@@ -11,9 +11,10 @@ WebHost {
     // A browser opened a window. It becomes a page or a window over one.
     signal windowOpened(var toplevel, var surface)
 
-    // Only the panel decides how large a page is.
-    function resize(surface: var, size: size): void {
-        surface.toplevel.sendConfigure(size, [XdgToplevel.ActivatedState, XdgToplevel.MaximizedState]);
+    // Only the panel decides how large a page is, also one that is fullscreen.
+    function resize(surface: var, size: size, fullscreen: bool): void {
+        const state = fullscreen ? XdgToplevel.FullscreenState : XdgToplevel.MaximizedState;
+        surface.toplevel.sendConfigure(size, [XdgToplevel.ActivatedState, state]);
     }
 
     // A window over a page has the size it wants. 0 leaves it the choice.

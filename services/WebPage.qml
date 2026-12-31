@@ -22,12 +22,14 @@ Scope {
     // choose a file.
     property var windows: []
     property size size: Qt.size(0, 0)
+    // The page fills its panel as if that were the screen, such as a video.
+    property bool fullscreen: false
     // When the page asked for its window.
     property double openedAt: 0
 
     function fit(): void {
         if (root.surface && root.size.width > 0 && root.size.height > 0)
-            WebPanels.screen?.resize(root.surface, root.size);
+            WebPanels.screen?.resize(root.surface, root.size, root.fullscreen);
     }
 
     function adopt(surface: var): void {
@@ -39,6 +41,9 @@ Scope {
             setMaximized,
             unsetMaximized
         } = toplevel;
+        root.fullscreen = false;
+        setFullscreen.connect(() => root.fullscreen = true);
+        unsetFullscreen.connect(() => root.fullscreen = false);
         for (const wish of [setFullscreen, unsetFullscreen, setMaximized, unsetMaximized])
             wish.connect(() => Qt.callLater(root.fit));
         surface.surface.surfaceDestroyed.connect(() => {
