@@ -4,3 +4,5 @@
 .stfolder
 __pycache__/
 pi-session-*.html
+native/build/
+native/modules/

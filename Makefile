@@ -2,7 +2,7 @@
 PYTHON_FILES := $(wildcard $(shell git ls-files -co --exclude-standard -- '*.py'))
 SHELL_FILES  := $(wildcard $(shell git ls-files -co --exclude-standard -- '*.sh'))
 
-.PHONY: check fmt fmt-check lint test test-live shaders
+.PHONY: check fmt fmt-check lint native test test-live shaders
 
 check: fmt-check lint test
 
@@ -27,3 +27,6 @@ test-live:
 
 shaders:
 	shaders/build.sh
+
+native:
+	native/build.sh
