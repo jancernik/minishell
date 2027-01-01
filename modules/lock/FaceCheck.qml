@@ -20,6 +20,11 @@ Scope {
 
     signal accepted
 
+    onEnabledChanged: {
+        if (!enabled)
+            root.stop();
+    }
+
     // Somebody touched the computer, or with `asked` wants to be looked at now.
     function notice(asked: bool): void {
         const now = Date.now();
@@ -65,6 +70,9 @@ Scope {
     Timer {
         interval: 20000
         running: root.looking
-        onTriggered: pam.abort()
+        onTriggered: {
+            pam.abort();
+            root._refused++;
+        }
     }
 }

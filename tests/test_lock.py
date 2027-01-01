@@ -1,8 +1,10 @@
 """Tests for the supervision of the lock screen, with stand-ins for every program it runs."""
 
+import fcntl
 import os
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -34,6 +36,7 @@ class LockTest(unittest.TestCase):
             path.mkdir(parents=True)
         self.program("hyprctl", HYPRCTL)
         self.program("systemd-notify", '#!/usr/bin/env bash\necho "$1" >>"$STATE/notified"\n')
+        self.program("pgrep", "#!/usr/bin/env bash\nexit 1\n")
         self.write("locked", "false")
         self.write("restore", "false")
         # This test runs for as long as the compositor it stands in for.
@@ -78,7 +81,8 @@ class LockTest(unittest.TestCase):
         for end in ("exit 0", "exit 3", "kill -SEGV $$", "kill -TERM $$"):
             with self.subTest(end):
                 self.write("locked", "false")
-                (self.service / "covered").unlink(missing_ok=True)
+                for name in ("covered", "tries"):
+                    (self.service / name).unlink(missing_ok=True)
                 self.assertEqual(self.live("echo true >$STATE/locked", f"{SCRIPT} --covered", end), AGAIN)
 
     def test_starts_again_when_hyprland_does_not_answer(self):
@@ -127,6 +131,32 @@ class LockTest(unittest.TestCase):
         self.write("locked", "")
         self.assertEqual(self.live("exit 1"), DONE)
 
+    def test_starts_again_while_locked_without_the_compositors_file(self):
+        (self.instance / "hyprland.lock").unlink()
+        self.write("locked", "true")
+        self.assertEqual(self.live("exit 1"), AGAIN)
+
+    def test_gives_up_on_programs_that_hang(self):
+        (self.service / "tries").write_text("3\n")
+        self.assertEqual(self.live("touch $STATE/started"), GAVE_UP)
+        self.assertFalse((self.root / "started").exists())
+
+    def test_ends_a_takeover_however_it_goes(self):
+        self.write("locked", "true")
+        self.live("echo false >$STATE/locked")
+        self.live("true")
+        self.assertEqual(self.live("true"), GAVE_UP)
+        self.assertEqual(self.read("restore"), ["false"])
+
+    def test_tries_again_to_end_a_takeover(self):
+        self.write("locked", "true")
+        self.live('ln -sf /usr/bin/false "$(dirname "$0")/hyprctl"', f"{SCRIPT} --covered")
+        self.assertEqual(self.read("restore"), ["true"])
+        (self.root / "bin/hyprctl").unlink()
+        self.program("hyprctl", HYPRCTL)
+        self.assertEqual(self.call("--alive").returncode, 0)
+        self.assertEqual(self.read("restore"), ["false"])
+
     def test_reports_life_only_while_locked(self):
         self.write("locked", "true")
         self.assertEqual(self.call("--alive").returncode, 0)
@@ -145,19 +175,84 @@ class LockTest(unittest.TestCase):
         self.assertIn("did not start", result.stderr)
         self.assertIn("The screen is not locked", self.read("notify-send")[0])
 
+    def services(self, *states):
+        """A systemd whose service goes through `states`, and stays in the last one."""
+        self.program("qs", "#!/usr/bin/env bash\n")
+        self.program("systemd-run", '#!/usr/bin/env bash\necho "$@" >>"$STATE/started"\n')
+        self.write("states", "\n".join(states))
+        self.program(
+            "systemctl",
+            """#!/usr/bin/env bash
+[ "$2" = show ] || { echo "$2" >>"$STATE/asked"; exit 0; }
+head -1 "$STATE/states"
+[ "$(wc -l <"$STATE/states")" -gt 1 ] && sed -i 1d "$STATE/states"
+exit 0
+""",
+        )
+
+    def test_starts_one_service_that_fails(self):
+        self.services("inactive", "inactive", "activating", "failed")
+        self.assertEqual(self.call().returncode, 1)
+        self.assertEqual(len(self.read("started")), 1)
+
+    def test_starts_over_after_an_old_failure(self):
+        self.write("locked", "true")
+        self.services("failed", "inactive", "active")
+        self.assertEqual(self.call().returncode, 0)
+        self.assertEqual(self.read("asked"), ["reset-failed"])
+        self.assertEqual(len(self.read("started")), 1)
+
+    def test_is_no_success_without_a_lock_screen(self):
+        self.write("locked", "true")
+        self.services("inactive")
+        self.assertEqual(self.call().returncode, 1)
+
+    def test_leaves_another_lock_screen_alone(self):
+        self.write("locked", "true")
+        self.services("inactive")
+        self.program("pgrep", "#!/usr/bin/env bash\nexit 0\n")
+        self.assertEqual(self.call().returncode, 0)
+        self.assertEqual(self.read("started"), [])
+
+    def test_waits_for_an_earlier_call(self):
+        self.services("inactive")
+        with open(self.root / "run/minishell-lock-test.call", "w") as held:
+            fcntl.flock(held, fcntl.LOCK_EX)
+            call = subprocess.Popen([SCRIPT], env=self.environment, stderr=subprocess.DEVNULL)
+            self.addCleanup(call.wait)
+            self.addCleanup(call.kill)
+            time.sleep(0.5)
+            self.assertEqual(self.read("started"), [])
+        for _ in range(100):
+            if self.read("started"):
+                return
+            time.sleep(0.05)
+        self.fail("The second call never went on.")
+
+    def test_service_never_leaves_the_session_without_a_lock(self):
+        self.services("inactive", "inactive", "active")
+        self.write("locked", "true")
+        self.call()
+        asked = self.read("started")[0]
+        for rule in ("Restart=always", "RestartPreventExitStatus=0 78", "StartLimitIntervalSec=0", "WatchdogSec=60"):
+            self.assertIn(f"-p {rule}", asked)
+        self.assertIn("RuntimeDirectoryPreserve=restart", asked)
+        self.assertIn("--service-type=notify", asked)
+
     def test_waits_until_the_screens_are_covered(self):
         self.program("qs", "#!/usr/bin/env bash\n")
         self.program("systemd-run", '#!/usr/bin/env bash\necho "$@" >>"$STATE/started"\n')
-        # The service needs two looks to start, and the session one more to be locked.
+        # The first look is for an old failure. The service needs two more to start, and the
+        # session another one to be locked.
         self.program(
             "systemctl",
             """#!/usr/bin/env bash
 [ "$2" = show ] || exit 0
 echo >>"$STATE/looks"
 case "$(wc -l <"$STATE/looks")" in
-    1) echo inactive ;;
-    2) echo activating ;;
-    3) echo active ;;
+    1 | 2) echo inactive ;;
+    3) echo activating ;;
+    4) echo active ;;
     *)
         echo true >"$STATE/locked"
         echo active
@@ -166,7 +261,7 @@ esac
 """,
         )
         self.assertEqual(self.call().returncode, 0)
-        self.assertEqual(len(self.read("looks")), 4)
+        self.assertEqual(len(self.read("looks")), 5)
         self.assertEqual(len(self.read("started")), 1)
         self.assertIn("--unit=minishell-lock-test", self.read("started")[0])
 

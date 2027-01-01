@@ -6,8 +6,8 @@ const quietAfterLock = 5000;
 const quietAfterCheck = 1000;
 // Faces that were not recognized before only the password opens this lock.
 const faceAttempts = 5;
-// Keys typed after the lock opens go to the window below it.
-const typingPause = 1500;
+// How long a face that was right still counts, so that it opens nothing for the next person.
+const recognizedFor = 10000;
 // A clock that jumped this far means that the computer slept.
 const sleepGap = 10000;
 
@@ -19,6 +19,11 @@ function startsFaceCheck(state, now, asked) {
     if (!state.enabled || state.looking || state.typed || state.refused >= faceAttempts)
         return false;
     return asked || now - state.lastInput >= (state.checked ? quietAfterCheck : quietAfterLock);
+}
+
+// Whether a face that was right at `since`, or never with 0, still opens the lock at `now`.
+function stillRecognized(since, now) {
+    return since > 0 && now >= since && now - since < recognizedFor;
 }
 
 // What the lock has to say, or nothing. Words from the login rules come first, since they

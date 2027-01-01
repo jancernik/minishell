@@ -227,11 +227,11 @@ general {
 }
 ```
 
-`inhibit_sleep = 3` makes hypridle hold the computer awake until the screens are covered. By default it does that only for hyprlock. The command locks while the module is off as well, so that a changed setting never leaves the computer open.
+`inhibit_sleep = 3` makes hypridle hold the computer awake until the screens are covered. By default it does that only for hyprlock. systemd waits five seconds at most (`InhibitDelayMaxSec` in `logind.conf`) and then sleeps anyway. The command locks while the module is off as well, so that a changed setting never leaves the computer open.
 
-Type the password and press Enter. Escape clears it. The password is checked by the login rules in `/etc/pam.d/system-auth`.
+Type the password and press Enter. Escape clears it. The password is checked by the login rules in `/etc/pam.d/system-auth`. If howdy is in those rules itself, it looks for a face with every password, whatever the setting below says.
 
-**Face unlock** looks for your face with [howdy](https://github.com/boltgolt/howdy), which has to be installed and to know your face. The camera starts when you touch the keyboard or the pointer after five quiet seconds, when the computer wakes, or when you press Enter without a password. The password works at the same time. After five faces that were not recognized, only the password opens the lock. howdy itself says that it is less secure than a password, and that a good photo might be enough.
+**Face unlock** looks for your face with [howdy](https://github.com/boltgolt/howdy), which has to be installed and to know your face. The camera starts when you touch the keyboard or the pointer after five quiet seconds, when the computer wakes, or when you press Enter without a password. The password works at the same time, and once you have begun to type it, a face opens the lock only with Enter. After five faces that were not recognized, only the password opens the lock. howdy itself says that it is less secure than a password, and that a good photo might be enough.
 
 If the lock screen crashes, the session stays locked and a new one appears within a second, without the face check. If none comes back, log in on a text console (Ctrl+Alt+F3), and run `hyprctl --instance 0 eval 'hl.clear_crashed_lockscreen()'` there. The log is in `journalctl --user -u 'minishell-lock-*'`.
 

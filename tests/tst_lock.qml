@@ -147,6 +147,44 @@ TestCase {
         verify(suite.lock.checking);
     }
 
+    function test_password_entered_before_a_question_answers_nothing(): void {
+        suite.lock.type("first");
+        suite.lock.enter();
+        suite.password.ask("Password: ", true);
+        suite.lock.type("second");
+        suite.lock.enter();
+        suite.password.ask("Code: ", true);
+        suite.password.finish(PamResult.Failed);
+        compare(suite.password.starts, 1);
+        compare(suite.password.answers, ["first"]);
+    }
+
+    function test_question_takes_an_empty_answer(): void {
+        suite.lock.type("secret");
+        suite.lock.enter();
+        suite.password.ask("Password: ", true);
+        suite.password.ask("Touch the key, then Enter", true);
+        suite.lock.enter();
+        compare(suite.password.answers, ["secret", ""]);
+        compare(suite.face.starts, 0);
+    }
+
+    function test_question_can_be_left(): void {
+        suite.lock.type("secret");
+        suite.lock.enter();
+        suite.password.ask("Password: ", true);
+        suite.password.ask("Code: ", true);
+        suite.lock.type("12");
+        suite.lock.cancel();
+        compare(suite.lock.text, "");
+        compare(suite.lock.notice, "Code: ");
+        suite.lock.cancel();
+        compare(suite.lock.notice, "");
+        suite.lock.type("secret");
+        suite.lock.enter();
+        compare(suite.password.starts, 2);
+    }
+
     function test_words_of_the_rules_are_shown(): void {
         suite.lock.type("secret");
         suite.lock.enter();
@@ -181,18 +219,36 @@ TestCase {
         compare(opened.count, 1);
     }
 
-    function test_face_waits_for_a_password_being_typed(): void {
+    function test_face_never_opens_while_a_password_is_typed(): void {
         suite.comeBack();
         suite.lock.type("sec");
         suite.face.finish(PamResult.Success);
-        compare(opened.count, 0);
         suite.lock.type("secr");
-        wait(LockLogic.typingPause / 2);
-        suite.lock.type("secre");
-        wait(LockLogic.typingPause * 0.7);
+        wait(50);
+        suite.lock.type("");
         compare(opened.count, 0);
-        tryCompare(opened, "count", 1);
-        compare(suite.password.starts, 0);
+    }
+
+    function test_face_that_was_right_counts_for_a_moment(): void {
+        verify(LockLogic.stillRecognized(1000, 1000 + LockLogic.recognizedFor - 1));
+        verify(!LockLogic.stillRecognized(1000, 1000 + LockLogic.recognizedFor));
+        verify(!LockLogic.stillRecognized(1000, 999));
+        verify(!LockLogic.stillRecognized(0, 1));
+    }
+
+    function test_turning_the_face_check_off_ends_it(): void {
+        suite.comeBack();
+        verify(suite.lock.looking);
+        suite.lock.faceEnabled = false;
+        verify(!suite.lock.looking);
+        suite.lock.faceEnabled = true;
+        suite.comeBack();
+        suite.lock.type("sec");
+        suite.face.finish(PamResult.Success);
+        suite.lock.faceEnabled = false;
+        suite.lock.enter();
+        compare(opened.count, 0);
+        compare(suite.password.starts, 1);
     }
 
     function test_enter_opens_after_a_face(): void {
@@ -263,6 +319,27 @@ TestCase {
         suite.password.ask("Password: ", true);
         compare(suite.password.answers, ["d"]);
         compare(field(second).text, "");
+    }
+
+    function test_nothing_is_pasted(): void {
+        const input = createTemporaryObject(lockInputs, suite, {
+            lock: suite.lock
+        });
+        const field = input.children.find(child => child instanceof TextInput);
+        field.forceActiveFocus();
+        source.text = "copied";
+        source.selectAll();
+        source.copy();
+        verify(field.canPaste);
+        keyClick(Qt.Key_V, Qt.ControlModifier);
+        keyClick(Qt.Key_Insert, Qt.ShiftModifier);
+        compare(suite.lock.text, "");
+    }
+
+    TextEdit {
+        id: source
+
+        visible: false
     }
 
     function test_caps_lock(): void {

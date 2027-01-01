@@ -14,11 +14,11 @@ Scope {
     readonly property bool checking: password.checking
     readonly property bool looking: face.looking
     readonly property bool faceExhausted: face.exhausted
-    // The face was right, and the lock opens once typing pauses.
-    property bool recognized: false
     property bool open: false
     property bool capsLock: false
     readonly property string notice: LockLogic.notice(password)
+    // When a face was right while a password was being typed, or 0.
+    property double _recognized: 0
 
     signal opened
 
@@ -29,8 +29,14 @@ Scope {
         root.touch();
         root.text = text;
         password.forget();
-        if (root.recognized)
-            pause.restart();
+    }
+
+    // Clears what was typed, and without that ends a question of the login rules.
+    function cancel(): void {
+        if (root.text === "")
+            password.cancel();
+        else
+            root.type("");
     }
 
     // Any sign of somebody at the computer.
@@ -39,9 +45,9 @@ Scope {
     }
 
     function enter(): void {
-        if (root.recognized) {
+        if (LockLogic.stillRecognized(root._recognized, Date.now())) {
             root._open();
-        } else if (root.text === "") {
+        } else if (root.text === "" && password.prompt === "") {
             face.notice(true);
         } else {
             const text = root.text;
@@ -73,20 +79,17 @@ Scope {
         id: face
 
         typed: root.text !== ""
+        onEnabledChanged: {
+            if (!enabled)
+                root._recognized = 0;
+        }
+        // Opening by itself would send the rest of a password to the window below.
         onAccepted: {
-            root.recognized = true;
             if (root.text === "")
                 root._open();
             else
-                pause.restart();
+                root._recognized = Date.now();
         }
-    }
-
-    Timer {
-        id: pause
-
-        interval: LockLogic.typingPause
-        onTriggered: root._open()
     }
 
     // Opening a laptop's lid wakes it, and nothing else tells of that.

@@ -109,12 +109,12 @@ Hyprland does the locking. A program asks for it through `ext-session-lock`, and
 
 - The service ends only when Hyprland says that the session is open, and not when the program says so. For any other end a new program starts, after 0.2 s at first and after 5 s at most.
 - A new program after a failure draws without the graphics card, reads no settings and never starts the camera.
-- Hyprland refuses a second lock by default. `misc:allow_session_lock_restore` is on only while a new program takes over from one that failed.
-- A program that never covered anything is tried three times. The command then fails with a notification, since locking later would surprise whoever uses the computer.
+- Hyprland refuses a second lock by default. `misc:allow_session_lock_restore` is on only while a new program takes over from one that failed. Another lock screen that is still running is left alone, because it could open the session after it was replaced.
+- A program that never covered anything is tried three times, also when it hangs. The command then fails with a notification, since locking later would surprise whoever uses the computer.
 - The program tells systemd every 20 s that it works, and one that is silent for a minute is replaced. It also ends when something else has opened the session.
-- It does not watch its files, has no IPC commands, and cannot use more than 2 GiB of memory.
+- It does not reload when its files change, has no IPC commands, and cannot use more than 2 GiB of memory.
 
-Only a `Success` from one of the two checks opens the lock. The password goes through `system-auth`, and the face through `modules/lock/pam/face`, which holds only howdy. A face that is recognized while a password is being typed opens the lock once typing pauses, because the rest of the password would otherwise go to the window below.
+Only a `Success` from one of the two checks opens the lock. The password goes through `system-auth`, and the face through `modules/lock/pam/face`, which holds only howdy. A face that is recognized while a password is being typed opens the lock only with Enter, and only for ten seconds. Opening by itself would send the rest of the password to the window below.
 
 ## Web panels
 

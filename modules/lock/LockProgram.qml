@@ -83,6 +83,7 @@ Scope {
         id: end
 
         interval: 100
-        onTriggered: Qt.quit()
+        // A lock that ends before systemd knows it as started counts as a failure.
+        onTriggered: covered.running ? end.restart() : Qt.quit()
     }
 }

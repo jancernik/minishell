@@ -52,6 +52,10 @@ Rectangle {
         }
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
+            width: Math.min(implicitWidth, root.width * 0.8)
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.Wrap
+            textFormat: Text.PlainText
             color: "white"
             font.pixelSize: 24
             text: root.lock.notice || (root.lock.capsLock ? "Caps Lock" : " ")

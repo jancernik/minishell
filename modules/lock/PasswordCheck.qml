@@ -42,6 +42,14 @@ Scope {
             root._clear();
     }
 
+    // Ends a check that waits for an answer nobody wants to give.
+    function cancel(): void {
+        if (root.prompt === "")
+            return;
+        pam.abort();
+        root._clear();
+    }
+
     function _clear(): void {
         root.prompt = "";
         root.message = "";
@@ -78,17 +86,21 @@ Scope {
                 root._answer = null;
                 pam.respond(answer);
             } else {
+                // What was entered meanwhile was meant as a password and answers no question.
+                root._next = null;
                 root.prompt = pam.message || "?";
             }
         }
         onCompleted: result => root._finish(result)
     }
 
-    // Login rules that never answer would keep every later password waiting.
+    // Login rules that never answer, and questions left alone, would keep every later
+    // password waiting.
     Timer {
-        interval: 30000
-        running: root.checking
+        interval: root.checking ? 30000 : 120000
+        running: pam.active
         onTriggered: {
+            root._next = null;
             pam.abort();
             root._finish(PamResult.Error);
         }
