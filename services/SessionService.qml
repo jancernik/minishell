@@ -8,17 +8,24 @@ import "ControlsLogic.js" as ControlsLogic
 import "Lists.js" as Lists
 
 // Keep awake holds a systemd idle inhibitor, which hypridle honors, for as long
-// as it is on, and ends with the shell. Airplane mode soft blocks every radio
+// as it is on. The inhibitor ends with the shell, and the next shell of the same
+// login takes it up again. Airplane mode soft blocks every radio
 // through rfkill and is read back from it.
 Singleton {
     id: root
 
     property bool keepAwake: false
+    readonly property string runtimeHome: String(Quickshell.env("XDG_RUNTIME_DIR") ?? "")
     // Null until rfkill has answered, or when there are no radios.
     property var airplane: null
     property var watchers: []
 
     signal settingsRequested
+
+    function setKeepAwake(on: bool): void {
+        root.keepAwake = on;
+        keepAwakeFile.setText(on ? "on\n" : "off\n");
+    }
 
     function watch(owner: string, on: bool): void {
         root.watchers = Lists.withOwner(root.watchers, owner, on);
@@ -60,7 +67,19 @@ Singleton {
         Quickshell.execDetached(ControlsLogic.sessionCommands.logOut);
     }
 
-    Component.onCompleted: root.readRadios()
+    Component.onCompleted: {
+        root.keepAwake = keepAwakeFile.text().trim() === "on";
+        root.readRadios();
+    }
+
+    // The runtime directory is emptied at logout, so a new login starts with this off.
+    FileView {
+        id: keepAwakeFile
+
+        path: root.runtimeHome.startsWith("/") ? root.runtimeHome + "/minishell/keep-awake" : ""
+        blockLoading: true
+        printErrors: false
+    }
 
     // `cat` ends when its input closes, so the inhibitor also ends with a shell
     // that crashes or is killed.
@@ -69,7 +88,7 @@ Singleton {
         // An inhibitor that ends on its own no longer keeps anything awake.
         onRunningChanged: {
             if (!running && root.keepAwake)
-                root.keepAwake = false;
+                root.setKeepAwake(false);
         }
         command: ["systemd-inhibit", "--what=idle", "--who=minishell", "--why=Keep awake", "--mode=block", "cat"]
         stdinEnabled: true

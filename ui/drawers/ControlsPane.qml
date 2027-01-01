@@ -257,7 +257,7 @@ UiDrawerPage {
                 title: "Keep awake"
                 detail: checked ? "On" : "Off"
                 iconName: "keep-awake"
-                onToggled: SessionService.keepAwake = checked
+                onToggled: SessionService.setKeepAwake(checked)
 
                 Binding {
                     target: keepAwake
