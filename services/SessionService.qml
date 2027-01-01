@@ -17,6 +17,8 @@ Singleton {
     property bool keepAwake: false
     // A module that brings its own lock screen replaces this.
     property var lockCommand: ControlsLogic.sessionCommands.lock
+    // Names the login that Keep awake was turned on in.
+    readonly property string login: String(Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") ?? "")
     readonly property string runtimeHome: String(Quickshell.env("XDG_RUNTIME_DIR") ?? "")
     // Null until rfkill has answered, or when there are no radios.
     property var airplane: null
@@ -26,7 +28,7 @@ Singleton {
 
     function setKeepAwake(on: bool): void {
         root.keepAwake = on;
-        keepAwakeFile.setText(on ? "on\n" : "off\n");
+        keepAwakeFile.setText(on ? "on " + root.login + "\n" : "off\n");
     }
 
     function watch(owner: string, on: bool): void {
@@ -70,11 +72,11 @@ Singleton {
     }
 
     Component.onCompleted: {
-        root.keepAwake = keepAwakeFile.text().trim() === "on";
+        root.keepAwake = keepAwakeFile.text().trim() === "on " + root.login;
         root.readRadios();
     }
 
-    // The runtime directory is emptied at logout, so a new login starts with this off.
+    // The runtime directory can outlive a logout, so the file names its login.
     FileView {
         id: keepAwakeFile
 
