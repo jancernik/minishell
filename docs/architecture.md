@@ -90,6 +90,32 @@ Hyprland tells windows on hidden workspaces that they are suspended, and most th
 
 Every picture of a window takes graphics memory, which no memory limit of the system covers. `PreviewLogic.windows()` therefore leaves out windows of almost no size and marks with `pictured` those that fit within a fixed number of pixels for each monitor, the ones used last first. The others show only their background. Sizes of pictures and wallpapers come from the monitor and never from the surface, which has none while it is mapped.
 
+## Lock screen
+
+The module `lock` has two parts. `LockModule` runs in the shell, where it makes the lock button use the module's command and, at the start, brings the lock back when Hyprland is locked and nothing covers it. The lock itself is another program, `lock.qml`, so that it does not end, reload or crash with the shell.
+
+Hyprland does the locking. A program asks for it through `ext-session-lock`, and from then on Hyprland shows only what that program draws and sends keys to nothing else. When the program ends without opening the lock, Hyprland stays locked. A crash therefore never opens the session. What remains to be prevented is a session that nobody can open.
+
+| part | role |
+| --- | --- |
+| `lock.sh` | the command: starts the service, waits until the screens are covered, and replaces a lock that failed |
+| `LockProgram` | the program: one surface per monitor, its signs of life, and its end |
+| `LockState` | what was typed and what there is to say, shared by the monitors |
+| `PasswordCheck`, `FaceCheck` | one login check each, which run side by side |
+| `LockInput` | keys and pointer of one monitor, without a look of its own |
+| `PlainLook` | the picture; it uses nothing of the shell |
+
+`lock.sh` runs the program in a systemd service named after the Hyprland instance, which has these rules:
+
+- The service ends only when Hyprland says that the session is open, and not when the program says so. For any other end a new program starts, after 0.2 s at first and after 5 s at most.
+- A new program after a failure draws without the graphics card, reads no settings and never starts the camera.
+- Hyprland refuses a second lock by default. `misc:allow_session_lock_restore` is on only while a new program takes over from one that failed.
+- A program that never covered anything is tried three times. The command then fails with a notification, since locking later would surprise whoever uses the computer.
+- The program tells systemd every 20 s that it works, and one that is silent for a minute is replaced. It also ends when something else has opened the session.
+- It does not watch its files, has no IPC commands, and cannot use more than 2 GiB of memory.
+
+Only a `Success` from one of the two checks opens the lock. The password goes through `system-auth`, and the face through `modules/lock/pam/face`, which holds only howdy. A face that is recognized while a password is being typed opens the lock once typing pauses, because the rest of the password would otherwise go to the window below.
+
 ## Web panels
 
 The module `modules/web/`. The shell is a small Wayland compositor for the browsers of its web panels. A page is a surface of the browser, drawn as an item in the chrome window like any other content, so it moves, fades and is cut off with the panel.

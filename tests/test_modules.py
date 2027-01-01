@@ -9,7 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 MODULES = ROOT / "modules"
 # The only files that may name what is in a module's folder.
-LOADERS = [MODULES / "ShellModules.qml", MODULES / "ModuleList.js"]
+LOADERS = [MODULES / "ShellModules.qml", MODULES / "ModuleList.js", ROOT / "lock.qml"]
 SKIPPED = {"tests", "native", "browser"}
 
 

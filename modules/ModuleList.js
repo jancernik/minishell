@@ -16,5 +16,11 @@ const modules = [
         settings: "workspaces.preview",
         source: "workspacePreview/WorkspacePreviewModule.qml",
         beforeWindows: false
+    },
+    {
+        name: "lock",
+        settings: "lock",
+        source: "lock/LockModule.qml",
+        beforeWindows: false
     }
 ];

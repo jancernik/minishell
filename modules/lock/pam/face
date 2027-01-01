@@ -1,0 +1,3 @@
+#%PAM-1.0
+# Only howdy's face check. The password has a check of its own.
+auth required pam_howdy.so

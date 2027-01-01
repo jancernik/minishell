@@ -5,6 +5,7 @@ import QtQuick
 import qs.services
 // These make the types in the modules' folders known. A file there is read once something
 // uses it.
+import qs.modules.lock // qmllint disable unused-imports
 import qs.modules.web // qmllint disable unused-imports
 import qs.modules.workspacePreview // qmllint disable unused-imports
 import "ModuleList.js" as ModuleList

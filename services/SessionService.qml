@@ -15,6 +15,8 @@ Singleton {
     id: root
 
     property bool keepAwake: false
+    // A module that brings its own lock screen replaces this.
+    property var lockCommand: ControlsLogic.sessionCommands.lock
     readonly property string runtimeHome: String(Quickshell.env("XDG_RUNTIME_DIR") ?? "")
     // Null until rfkill has answered, or when there are no radios.
     property var airplane: null
@@ -44,7 +46,7 @@ Singleton {
     }
 
     function lock(): void {
-        Quickshell.execDetached(ControlsLogic.sessionCommands.lock);
+        Quickshell.execDetached(root.lockCommand);
     }
 
     function openSettings(): void {

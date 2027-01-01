@@ -110,6 +110,17 @@
         ]
       },
       {
+        "id": "lock",
+        "title": "Lock screen",
+        "icon": "lock",
+        "sections": [
+          {
+            "id": "general",
+            "title": "General"
+          }
+        ]
+      },
+      {
         "id": "web",
         "title": "Web panels",
         "icon": "web",
@@ -1312,6 +1323,48 @@
             "page": "notifications",
             "section": "history",
             "keywords": "history persist count"
+          }
+        }
+      }
+    },
+    "lock": {
+      "type": "object",
+      "title": "Lock screen",
+      "description": "A lock screen of its own. modules/lock/lock.sh locks, for a key binding or hypridle.",
+      "x-ui": {
+        "order": 45
+      },
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": false,
+          "title": "Lock screen",
+          "description": "Lock with minishell's own lock screen from the Controls panel, and bring it back if Hyprland restarts while locked. Turning it off restarts the shell.",
+          "x-ui": {
+            "page": "lock",
+            "section": "general",
+            "order": 1,
+            "keywords": "password security module"
+          }
+        },
+        "face": {
+          "type": "object",
+          "title": "Face unlock",
+          "description": "Opening the lock with the camera.",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": false,
+              "title": "Face unlock",
+              "description": "Look for your face with howdy when you come back to the locked computer. The password always works as well. Less secure than a password alone.",
+              "x-ui": {
+                "page": "lock",
+                "section": "general",
+                "order": 10,
+                "dependsOn": "lock.enabled",
+                "keywords": "howdy camera recognition"
+              }
+            }
           }
         }
       }

@@ -7,6 +7,7 @@ A small Quickshell shell for Hyprland. It provides:
 - right side status icons for Bluetooth, network, volume, and battery;
 - separate radii for the display, for surfaces, and for the joins between them;
 - websites in panels that grow out of any screen edge, each opened with its own key;
+- an optional lock screen that takes your password, or your face with howdy;
 - persistent, schema-backed settings with live preview;
 - a shared color palette and reusable QML controls with a live component gallery;
 - a reusable liquid presentation layer rendered as one signed distance field.
@@ -193,6 +194,48 @@ A link to another site that asks for a new tab opens in the desktop's browser, a
 Web panels need a browser based on Chromium, `chromium` by default, and a small compiled part. The shell builds that itself when the first panel is added and after an update of Qt, in about ten seconds, with `gcc`, `pkg-config`, `wayland-protocols`, `qt6-wayland` and `qt6-declarative`. A panel says so when the browser is missing or the build fails. With `xdg-dbus-proxy` the browser's file window opens inside the panel, and with systemd each browser has a memory limit of its own, `memoryLimit` under `[web]`.
 
 The browsers keep their data in `~/.local/share/minishell-web`, apart from any other browser. Removing a panel leaves its data there. Styles and scripts for a single site go into `~/.config/minishell/web/`, named after the site, such as `chat.example.com.css`. A browser reads them when it starts. They and the links to other sites need an extension, which Google's own builds of Chrome do not load, and in Brave links to other sites open inside the panel, so Chromium is the better choice. Browsers cannot read each other's logins, so changing the browser means logging in again.
+
+### Lock screen
+
+minishell has a lock screen of its own. It is a module and off by default:
+
+```toml
+[lock]
+enabled = true
+
+[lock.face]
+enabled = false
+```
+
+The same switches are in Settings, Lock screen. With the module on, the lock button in Controls uses it. This command locks from anywhere else, and returns once every monitor is covered:
+
+```sh
+~/minishell/modules/lock/lock.sh
+```
+
+Bind a key to it, and let hypridle use it when the computer is idle and before it sleeps:
+
+```lua
+hl.bind("SUPER + SHIFT + L", hl.dsp.exec_cmd("~/minishell/modules/lock/lock.sh"))
+```
+
+```ini
+general {
+    lock_cmd = ~/minishell/modules/lock/lock.sh
+    before_sleep_cmd = loginctl lock-session
+    inhibit_sleep = 3
+}
+```
+
+`inhibit_sleep = 3` makes hypridle hold the computer awake until the screens are covered. By default it does that only for hyprlock. The command locks while the module is off as well, so that a changed setting never leaves the computer open.
+
+Type the password and press Enter. Escape clears it. The password is checked by the login rules in `/etc/pam.d/system-auth`.
+
+**Face unlock** looks for your face with [howdy](https://github.com/boltgolt/howdy), which has to be installed and to know your face. The camera starts when you touch the keyboard or the pointer after five quiet seconds, when the computer wakes, or when you press Enter without a password. The password works at the same time. After five faces that were not recognized, only the password opens the lock. howdy itself says that it is less secure than a password, and that a good photo might be enough.
+
+If the lock screen crashes, the session stays locked and a new one appears within a second, without the face check. If none comes back, log in on a text console (Ctrl+Alt+F3), and run `hyprctl --instance 0 eval 'hl.clear_crashed_lockscreen()'` there. The log is in `journalctl --user -u 'minishell-lock-*'`.
+
+The lock screen needs systemd.
 
 ## Appearance
 
