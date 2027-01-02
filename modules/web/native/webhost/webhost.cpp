@@ -33,6 +33,7 @@
 #include <QtWaylandCompositor/QWaylandSeat>
 #include <QtWaylandCompositor/QWaylandSurface>
 #include <QtWaylandCompositor/QWaylandView>
+#include <QtWaylandCompositor/QWaylandViewporter>
 #include <QtWaylandCompositor/QWaylandXdgShell>
 #include <QtWaylandCompositor/private/qwaylandpresentationtime_p.h>
 #include <QtWaylandCompositor/private/qwaylandsurface_p.h>
@@ -121,9 +122,8 @@ public:
     Q_INVOKABLE bool showOn(QQuickItem *item) {
         QQuickWindow *window = item ? item->window() : nullptr;
         if (!m_output || !window || !window->screen()) return false;
-        const int scale = std::max(1, int(std::ceil(window->effectiveDevicePixelRatio())));
-        m_output->setScaleFactor(scale);
-        setMode(window->screen()->size() * scale, qRound(window->screen()->refreshRate() * 1000));
+        setScale(window->effectiveDevicePixelRatio());
+        setMode(window->screen()->size() * m_output->scaleFactor(), qRound(window->screen()->refreshRate() * 1000));
         if (m_window == window) return true;
 
         if (m_window) {
@@ -244,8 +244,13 @@ private:
     void prepare() {
         if (!isCreated() || m_output) return;
         m_output = new QWaylandOutput(this, nullptr);
+        m_viewporter = new QWaylandViewporter(this);
+        m_viewporter->setExtensionContainer(this);
+        if (!m_viewporter->isInitialized()) m_viewporter->initialize();
+        m_scale = std::make_unique<FractionalScale>(display());
         const QScreen *screen = QGuiApplication::primaryScreen();
-        setMode(screen ? screen->size() * std::ceil(screen->devicePixelRatio()) : QSize(1920, 1080),
+        setScale(screen ? screen->devicePixelRatio() : 1);
+        setMode(screen ? screen->size() * m_output->scaleFactor() : QSize(1920, 1080),
                 screen ? qRound(screen->refreshRate() * 1000) : 60000);
 
         m_time = new QWaylandPresentationTime(this);
@@ -268,6 +273,12 @@ private:
         m_activation = std::make_unique<Activation>(
             display(), [this](QWaylandSurface *surface) { emit activationRequested(surface); });
         emit outputChanged();
+    }
+
+    // A screen's own scale is a whole number, so the exact one goes its own way.
+    void setScale(qreal scale) {
+        m_output->setScaleFactor(std::max(1, int(std::ceil(scale))));
+        m_scale->set(scale);
     }
 
     void setMode(QSize size, int rate) {
@@ -385,7 +396,8 @@ private:
         canvas.fill(Qt::transparent);
         QPainter(&canvas).drawImage(0, 0, picture);
         QPixmap pixmap = QPixmap::fromImage(canvas);
-        pixmap.setDevicePixelRatio(m_cursorView->surface()->bufferScale());
+        const int width = m_cursorView->surface()->destinationSize().width();
+        pixmap.setDevicePixelRatio(width > 0 ? qreal(picture.width()) / width : 1);
         give(QCursor(pixmap, m_cursorSpot.x(), m_cursorSpot.y()));
     }
 
@@ -397,6 +409,8 @@ private:
 
     QWaylandOutput *m_output = nullptr;
     QWaylandPresentationTime *m_time = nullptr;
+    QWaylandViewporter *m_viewporter = nullptr;
+    std::unique_ptr<FractionalScale> m_scale;
     QPointer<QQuickWindow> m_window;
     QList<QPointer<QWaylandQuickItem>> m_items;
     wl_client *m_cursorClient = nullptr;
@@ -417,9 +431,26 @@ private:
 // Shows a browser's window. A browser that is resized cuts its picture out of a larger
 // buffer, and later sends a buffer of the exact size with the same cut. Qt computes the
 // new corners then, but only draws with them once they are marked as changed.
+//
+// Qt makes the item larger than the browser's window by the whole scale of the nested
+// screen over the exact one of the monitor, and places menus in it alike. The item is
+// scaled back by as much, so that all of it has the size the browser means.
 class WebSurfaceItem : public QWaylandQuickShellSurfaceItem {
     Q_OBJECT
+public:
+    WebSurfaceItem() {
+        setTransformOrigin(TopLeft);
+        connect(this, &QWaylandQuickItem::outputChanged, this, &WebSurfaceItem::followOutput);
+        connect(this, &QWaylandQuickItem::surfaceChanged, this, &WebSurfaceItem::followSurface);
+        connect(this, &QWaylandQuickItem::bufferLockedChanged, this, &WebSurfaceItem::fit);
+    }
+
 protected:
+    void itemChange(ItemChange change, const ItemChangeData &value) override {
+        QWaylandQuickShellSurfaceItem::itemChange(change, value);
+        if (change == ItemSceneChange || change == ItemDevicePixelRatioHasChanged) fit();
+    }
+
     QSGNode *updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *data) override {
         // The window this was last drawn in may have taken the texture with it.
         const QWaylandBufferRef buffer = view()->currentBuffer();
@@ -428,6 +459,31 @@ protected:
         if (node) node->markDirty(QSGNode::DirtyGeometry);
         return node;
     }
+
+private:
+    void followOutput() {
+        disconnect(m_following);
+        if (output()) m_following = connect(output(), &QWaylandOutput::scaleFactorChanged, this, &WebSurfaceItem::fit);
+        fit();
+    }
+
+    void followSurface() {
+        disconnect(m_sizing);
+        if (surface())
+            m_sizing = connect(surface(), &QWaylandSurface::destinationSizeChanged, this, &WebSurfaceItem::fit);
+        fit();
+    }
+
+    // Qt rounds the size it gives the item, which would stretch the page by part of a pixel.
+    void fit() {
+        if (!output() || !window() || !surface()) return;
+        const qreal exact = window()->effectiveDevicePixelRatio() / output()->scaleFactor();
+        setScale(exact);
+        if (!isBufferLocked()) setSize(QSizeF(surface()->destinationSize()) / exact);
+    }
+
+    QMetaObject::Connection m_following;
+    QMetaObject::Connection m_sizing;
 };
 
 class WebHostPlugin : public QQmlExtensionPlugin {

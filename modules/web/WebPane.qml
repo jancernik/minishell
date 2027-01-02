@@ -19,7 +19,7 @@ LiquidDrawerPane {
     readonly property bool shown: (root.drawer?.open ?? false) && root.drawer.activePaneId === root.paneId
     readonly property var page: WebPanels.pages.find(page => page.name === root.modelData) ?? null
     readonly property var settings: root.page?.panel ?? null
-    readonly property var margins: WebPanelLogic.pageMargins(root.page?.edge ?? "top")
+    readonly property real scaling: root.drawer?.liquidSurface?.devicePixelRatio || 1
     readonly property bool placed: {
         // A window has some other size until it is on its monitor.
         const drawer = root.drawer;
@@ -36,18 +36,15 @@ LiquidDrawerPane {
         // the screen takes the bar's room, and gives it back once the bar is there.
         const fills = root.settings.height === 100 && drawer.contactY < root.reservedEdge;
         const inset = fills ? 0 : root.reservedEdge;
-        const size = WebPanelLogic.panelSize(root.settings, drawer.sceneWidth, drawer.sceneHeight, inset);
+        const size = WebPanelLogic.panelSize(root.settings, drawer.sceneWidth, drawer.sceneHeight, inset, root.scaling);
         return Qt.size(size.width, size.height);
     }
-    readonly property size pageSize: {
-        const {
-            left,
-            right,
-            top,
-            bottom
-        } = root.margins;
-        return Qt.size(root.panelSize.width - left - right, root.panelSize.height - top - bottom);
+    readonly property rect pageArea: {
+        const edge = root.page?.edge ?? "top";
+        const area = WebPanelLogic.pageArea(edge, root.panelSize.width, root.panelSize.height, root.scaling);
+        return Qt.rect(area.x, area.y, area.width, area.height);
     }
+    readonly property size pageSize: Qt.size(root.pageArea.width, root.pageArea.height)
     readonly property var browser: WebPanels.browserOf(root.page)
     readonly property string problem: {
         if (WebPanels.screenError !== "")
@@ -95,8 +92,8 @@ LiquidDrawerPane {
         // and draws nothing.
         readonly property bool wanted: root.visible && !!root.page?.surface && WebPanels.screen !== null
 
-        x: root.margins.left
-        y: root.margins.top
+        x: root.pageArea.x
+        y: root.pageArea.y
         width: root.pageSize.width
         height: root.pageSize.height
         clip: true

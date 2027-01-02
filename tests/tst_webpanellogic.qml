@@ -78,13 +78,13 @@ TestCase {
         const size = WebPanelLogic.panelSize({
             width: 60,
             height: 75
-        }, 2560, 1440, 37);
+        }, 2560, 1440, 37, 1);
         compare(size.width, 1536);
         compare(size.height, 1053);
         const whole = WebPanelLogic.panelSize({
             width: 100,
             height: 100
-        }, 2561, 1440, 37);
+        }, 2561, 1440, 37, 1);
         compare(whole.width, 2561);
         compare(whole.height, 1403);
     }
@@ -93,17 +93,62 @@ TestCase {
     function test_centeredPanelsStartOnWholePixels() {
         for (let percent = 10; percent <= 100; percent++) {
             for (const length of [1403, 2560]) {
-                const rest = length - WebPanelLogic.centeredLength(length, percent);
+                const rest = length - WebPanelLogic.centeredLength(length, percent, 1);
                 compare(rest % 2, 0, `${percent} % of ${length}`);
             }
+            const start = (1600 - WebPanelLogic.centeredLength(1600, percent, 1.8)) / 2 * 1.8;
+            fuzzyCompare(start, Math.round(start), 1e-6, `${percent} % at 1.8`);
         }
+    }
+
+    function test_wholeStepsAreWholeDisplayPixels() {
+        const steps = [[1, 1], [2, 1], [1.5, 2], [1.25, 4], [1.8, 5], [1.6, 5], [4 / 3, 3], [16 / 15, 15], [1.175, 1]];
+        for (const [scale, step] of steps)
+            compare(WebPanelLogic.wholeStep(scale), step, String(scale));
     }
 
     function test_onlyTheAttachedSideIsNarrow() {
         for (const edge of ["top", "bottom", "left", "right"]) {
-            const margins = WebPanelLogic.pageMargins(edge);
-            const narrow = Object.keys(margins).filter(side => margins[side] < WebPanelLogic.margin);
-            compare(narrow, [edge]);
+            const area = WebPanelLogic.pageArea(edge, 1000, 800, 1);
+            const margins = {
+                left: area.x,
+                right: 1000 - area.x - area.width,
+                top: area.y,
+                bottom: 800 - area.y - area.height
+            };
+            for (const side of Object.keys(margins))
+                compare(margins[side], side === edge ? WebPanelLogic.contactMargin : WebPanelLogic.margin, side);
+        }
+    }
+
+    function test_pagesCoverWholeDisplayPixels() {
+        for (const scale of [1, 1.25, 1.5, 1.6, 1.8, 2]) {
+            for (const edge of ["top", "bottom", "left", "right"]) {
+                for (let percent = 20; percent <= 100; percent += 7) {
+                    const wanted = {
+                        width: percent,
+                        height: percent
+                    };
+                    const panel = WebPanelLogic.panelSize(wanted, 2880 / scale, 1800 / scale, 90 / scale, scale);
+                    const area = WebPanelLogic.pageArea(edge, panel.width, panel.height, scale);
+                    const name = `${percent} % at ${scale} on the ${edge}`;
+                    compare(area.width % 1, 0, name);
+                    compare(area.height % 1, 0, name);
+                    for (const length of Object.values(area))
+                        fuzzyCompare(length * scale, Math.round(length * scale), 1e-6, name);
+                    const margins = {
+                        left: area.x,
+                        right: panel.width - area.x - area.width,
+                        top: area.y,
+                        bottom: panel.height - area.y - area.height
+                    };
+                    for (const side of Object.keys(margins)) {
+                        const margin = side === edge ? WebPanelLogic.contactMargin : WebPanelLogic.margin;
+                        const most = side === edge ? 1 : WebPanelLogic.wholeStep(scale) + 1;
+                        verify(Math.abs(margins[side] - margin) <= most, `${name}: ${side} ${margins[side]}`);
+                    }
+                }
+            }
         }
     }
 

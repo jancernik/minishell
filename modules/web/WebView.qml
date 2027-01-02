@@ -71,7 +71,8 @@ Item {
         }
 
         // Puts a popup where the browser asked for it, but inside the panel. Its frame
-        // leaves out the shadow around it.
+        // leaves out the shadow around it. The browser counts like `root`, and the items
+        // in a window have a scale of their own.
         function place(popup: ShellSurfaceItem): void {
             const surface = popup.shellSurface as XdgSurface;
             const menu = surface?.popup;
@@ -82,8 +83,11 @@ Item {
             const corner = popup.parent.mapToItem(root, 0, 0);
             const x = corner.x + base.x + menu.unconstrainedPosition.x;
             const y = corner.y + base.y + menu.unconstrainedPosition.y;
-            popup.x = Math.max(0, Math.min(x, root.width - frame.width)) - corner.x - frame.x;
-            popup.y = Math.max(0, Math.min(y, root.height - frame.height)) - corner.y - frame.y;
+            const insideX = Math.max(0, Math.min(x, root.width - frame.width));
+            const insideY = Math.max(0, Math.min(y, root.height - frame.height));
+            const place = popup.parent.mapFromItem(root, insideX - frame.x, insideY - frame.y);
+            popup.x = place.x;
+            popup.y = place.y;
         }
 
         // Follows what the browser draws over `parent`: its menus, its questions, such as
@@ -135,7 +139,8 @@ Item {
         interval: 30
         onTriggered: {
             const wanted = root.page.size;
-            if (root.shown && (pageView.width !== wanted.width || pageView.height !== wanted.height))
+            const drawn = pageView.surface?.destinationSize ?? wanted;
+            if (root.shown && (drawn.width !== wanted.width || drawn.height !== wanted.height))
                 root.page.fit();
         }
     }

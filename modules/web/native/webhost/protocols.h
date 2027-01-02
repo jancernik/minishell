@@ -1,10 +1,12 @@
-// Two small protocols Qt's compositor does not have: cursors by name, and a client
-// asking to be shown.
+// Small protocols Qt's compositor does not have: cursors by name, a client asking to be
+// shown, and scales between whole numbers.
 #pragma once
 #include "qwayland-server-cursor-shape-v1.h"
+#include "qwayland-server-fractional-scale-v1.h"
 #include "qwayland-server-xdg-activation-v1.h"
 #include <QtCore/QUuid>
 #include <QtWaylandCompositor/QWaylandSurface>
+#include <cmath>
 #include <functional>
 
 // The session draws a named cursor itself, so no picture has to be handed on.
@@ -110,4 +112,32 @@ protected:
 
 private:
     std::function<void(QWaylandSurface *)> m_activated;
+};
+
+// Tells clients the exact scale to draw at. A client that knows this protocol sends its
+// pictures at that scale, and says through a viewport how large they are meant to be.
+class FractionalScale : public QtWaylandServer::wp_fractional_scale_manager_v1,
+                        public QtWaylandServer::wp_fractional_scale_v1 {
+public:
+    explicit FractionalScale(wl_display *display) : wp_fractional_scale_manager_v1(display, 1) {}
+
+    void set(qreal scale) {
+        const uint parts = std::max(1, int(std::lround(scale * 120)));
+        if (parts == m_parts) return;
+        m_parts = parts;
+        for (const Scale::Resource *r : Scale::resourceMap()) send_preferred_scale(r->handle, m_parts);
+    }
+
+protected:
+    using Manager = QtWaylandServer::wp_fractional_scale_manager_v1;
+    using Scale = QtWaylandServer::wp_fractional_scale_v1;
+    void wp_fractional_scale_manager_v1_destroy(Manager::Resource *r) override { wl_resource_destroy(r->handle); }
+    void wp_fractional_scale_manager_v1_get_fractional_scale(Manager::Resource *r, uint32_t id,
+                                                             wl_resource *) override {
+        send_preferred_scale(Scale::add(r->client(), id, 1)->handle, m_parts);
+    }
+    void wp_fractional_scale_v1_destroy(Scale::Resource *r) override { wl_resource_destroy(r->handle); }
+
+private:
+    uint m_parts = 120;
 };

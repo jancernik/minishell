@@ -54,26 +54,56 @@ function panelAt(panels, host) {
 }
 
 // `percent` of `length`, with a rest that splits evenly, so what is centered in it
-// starts on a whole pixel.
-function centeredLength(length, percent) {
-    return Math.round(length) - 2 * Math.round(length * (1 - percent / 100) / 2);
+// starts on a whole display pixel at `scale` pixels per unit.
+function centeredLength(length, percent, scale) {
+    const pixels = length * scale;
+    return (Math.round(pixels) - 2 * Math.round(pixels * (1 - percent / 100) / 2)) / scale;
 }
 
 // The size of `panel` on a scene whose bar ends at `inset`.
-function panelSize(panel, width, height, inset) {
+function panelSize(panel, width, height, inset, scale) {
     return {
-        width: centeredLength(width, panel.width),
-        height: centeredLength(height - inset, panel.height)
+        width: centeredLength(width, panel.width, scale),
+        height: centeredLength(height - inset, panel.height, scale)
     };
 }
 
-// The margins of the page inside its panel.
-function pageMargins(edge) {
+// The smallest whole length that is also a whole number of display pixels at `scale`,
+// or 1 where that is too long to be useful.
+function wholeStep(scale) {
+    for (let step = 1; step <= 20; step++)
+        if (Math.abs(step * scale - Math.round(step * scale)) < 0.001 * step)
+            return step;
+    return 1;
+}
+
+// Where a page lies along one side of its panel. A browser only takes whole lengths, and
+// a page is sharp when it covers whole display pixels, so it can leave a little more room
+// than its margins. A `before` or `after` at the contact keeps its margin.
+function pageSpan(length, before, after, scale) {
+    const first = Math.round(before * scale);
+    const last = Math.round(after * scale);
+    const step = wholeStep(scale);
+    const room = Math.round(length * scale) - first - last;
+    const size = Math.max(0, Math.floor((room / scale + 0.001) / step) * step);
+    const rest = Math.max(0, room - Math.round(size * scale));
+    const share = before < after ? 0 : after < before ? rest : Math.floor(rest / 2);
     return {
-        left: edge === "left" ? contactMargin : margin,
-        right: edge === "right" ? contactMargin : margin,
-        top: edge === "top" ? contactMargin : margin,
-        bottom: edge === "bottom" ? contactMargin : margin
+        start: (first + share) / scale,
+        size
+    };
+}
+
+// The place of the page inside a panel of this size that hangs from `edge`.
+function pageArea(edge, width, height, scale) {
+    const marginAt = side => edge === side ? contactMargin : margin;
+    const across = pageSpan(width, marginAt("left"), marginAt("right"), scale);
+    const down = pageSpan(height, marginAt("top"), marginAt("bottom"), scale);
+    return {
+        x: across.start,
+        y: down.start,
+        width: across.size,
+        height: down.size
     };
 }
 

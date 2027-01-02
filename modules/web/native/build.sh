@@ -38,6 +38,7 @@ objects=()
 sources=()
 extensions=(
     staging/cursor-shape/cursor-shape-v1
+    staging/fractional-scale/fractional-scale-v1
     staging/xdg-activation/xdg-activation-v1
     unstable/tablet/tablet-unstable-v2
 )
