@@ -55,13 +55,17 @@ TestCase {
         }
     }
 
-    FrameAnimation {
+    Connections {
         id: coveredFrames
 
         property int count: 0
 
-        running: growth.coverOpacity === 1 && suite.asked.length === 0
-        onTriggered: count++
+        target: suite.Window.window
+        enabled: growth.coverOpacity === 1 && suite.asked.length === 0
+
+        function onFrameSwapped(): void {
+            coveredFrames.count++;
+        }
     }
 
     WorkspaceGrowth {
@@ -225,11 +229,12 @@ TestCase {
         compare(suite.asked, data.asked.concat(2));
     }
 
+    // The last frame before the switch only goes out once the one with the cover was shown.
     function test_theCoverIsOnScreenBeforeTheSwitch() {
         coveredFrames.count = 0;
         growth.go(1, true);
         tryCompare(suite, "asked", [1]);
-        verify(coveredFrames.count >= 1, coveredFrames.count);
+        verify(coveredFrames.count >= 2, coveredFrames.count);
     }
 
     function test_aChoiceIsTakenBackOnlyBeforeTheSwitch() {

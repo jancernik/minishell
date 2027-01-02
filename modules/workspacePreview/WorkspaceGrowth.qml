@@ -28,6 +28,7 @@ Item {
     readonly property bool preparing: waiting.running
     property int _order: 0
     property bool _asked: true
+    property int _framesSinceCover: 0
 
     signal switchRequested(int index)
     // The grown picture covers everything, and is about to give way.
@@ -47,11 +48,10 @@ Item {
         }
         root.heading = index;
         root._asked = false;
+        root._framesSinceCover = 0;
         root._order++;
         root.tileAt(index).grow(root._order);
         waiting.stop();
-        waiting.reset();
-        waiting.coveredFrom = 0;
         if (covers)
             waiting.start();
     }
@@ -122,22 +122,31 @@ Item {
             root.settle();
     }
 
-    // Hyprland switches once the cover has been on screen for a frame. By then the
-    // chrome surface has also reached the layer above fullscreen windows.
     FrameAnimation {
         id: waiting
-
-        property int coveredFrom: 0
-
         onTriggered: {
-            if (root.coverOpacity < 1) {
-                if (!root.cover.isComplete())
-                    return;
+            if (root.coverOpacity === 1) {
+                root.Window.window?.update();
+            } else if (root.cover.isComplete()) {
+                root._framesSinceCover = 0;
                 root.coverOpacity = 1;
-                waiting.coveredFrom = waiting.currentFrame;
-            } else if (waiting.currentFrame - waiting.coveredFrom >= 2) {
-                root.askOnce();
             }
+        }
+    }
+
+    // Hyprland switches once it has shown the cover. Animations run on a timer of their
+    // own, so only the window's frames tell. The first one after the cover is set can be
+    // from before, the second has the cover, and the third goes out once Hyprland has
+    // drawn the second, however long the graphics card takes. By then the chrome surface
+    // has also reached the layer above fullscreen windows.
+    Connections {
+        target: root.Window.window
+        enabled: root.preparing && root.coverOpacity === 1
+
+        function onFrameSwapped(): void {
+            root._framesSinceCover++;
+            if (root._framesSinceCover === 3)
+                root.askOnce();
         }
     }
 
